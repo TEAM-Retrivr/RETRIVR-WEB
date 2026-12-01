@@ -10,7 +10,7 @@ import LeftChevronIcon from "./left-chevron.svg";
 type TitleHeaderProps = {
   className?: string;
   placeName?: string;
-  pageName: string;
+  pageName?: string;
   onClick?: () => void;
 };
 
@@ -26,8 +26,14 @@ export const TitleHeader = ({
         <Icon src={LeftChevronIcon} alt="" />
       </IconSlot>
       <InformationSection>
-        {placeName && <PlaceName>{placeName}</PlaceName>}
-        <PageName>{pageName}</PageName>
+        {pageName ? (
+          <>
+            {placeName && <PlaceName>{placeName}</PlaceName>}
+            <PageName>{pageName}</PageName>
+          </>
+        ) : (
+          <PageName>{placeName}</PageName>
+        )}
       </InformationSection>
     </HeaderWrapper>
   );
