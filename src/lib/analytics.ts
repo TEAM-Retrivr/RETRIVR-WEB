@@ -14,6 +14,8 @@ declare global {
 
 const GA_SCRIPT_ID = "ga4-script";
 const GA_MEASUREMENT_ID = import.meta.env.VITE_GA_ID?.trim();
+const clientSubmitPath = "/client-rental-information-submit";
+const trackedRentalIds = new Set<number>();
 
 const analyticsEnvironment = (hostname: string) => {
   if (hostname === "retrivr.kr" || hostname === "www.retrivr.kr")
@@ -179,4 +181,37 @@ export const trackPageView = (pagePath: string) => {
   const context = pageContext(pathname);
   window.gtag?.("set", context);
   window.gtag?.("event", "page_view", context);
+};
+
+// Keep the event implementation for a future approved client consent flow.
+export const trackRentalRequestSuccess = (
+  organizationId: number | undefined,
+  rentalId: number,
+) => {
+  if (
+    typeof window === "undefined" ||
+    window.location.pathname !== clientSubmitPath ||
+    typeof organizationId !== "number" ||
+    !Number.isSafeInteger(organizationId) ||
+    organizationId <= 0 ||
+    !Number.isSafeInteger(rentalId) ||
+    rentalId <= 0 ||
+    trackedRentalIds.has(rentalId) ||
+    !hasAnalyticsConsent("client")
+  )
+    return;
+
+  try {
+    if (!prepareGA4(clientSubmitPath, true)) return;
+    window.gtag?.("event", "rental_request_success", {
+      ...pageContext(clientSubmitPath),
+      send_to: GA_MEASUREMENT_ID,
+      // GA4 can coerce numeric-looking custom dimensions; keep this a label.
+      organization_id: `org_${organizationId}`,
+      deployment_environment: analyticsEnvironment(window.location.hostname),
+    });
+    trackedRentalIds.add(rentalId);
+  } catch {
+    // Analytics must never interrupt a completed rental request.
+  }
 };
