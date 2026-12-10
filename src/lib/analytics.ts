@@ -1,8 +1,6 @@
 export const ADMIN_TERMS_CONSENT_STORAGE_KEY = "adminTermsConsentGranted";
 export const CLIENT_TERMS_CONSENT_STORAGE_KEY = "clientTermsConsentGranted";
 export const ADMIN_GA_CONSENT_STORAGE_KEY = "adminGa4ConsentGranted";
-// Do not treat the old value (set by accepting required terms) as analytics opt-in.
-const CLIENT_GA_CONSENT_STORAGE_KEY = "retrivr.client.ga4OptIn.v1";
 
 export type AnalyticsUserType = "admin" | "client";
 
@@ -16,8 +14,6 @@ declare global {
 
 const GA_SCRIPT_ID = "ga4-script";
 const GA_MEASUREMENT_ID = import.meta.env.VITE_GA_ID?.trim();
-const clientSubmitPath = "/client-rental-information-submit";
-const trackedRentalIds = new Set<number>();
 
 const analyticsEnvironment = (hostname: string) => {
   if (hostname === "retrivr.kr" || hostname === "www.retrivr.kr")
@@ -27,8 +23,7 @@ const analyticsEnvironment = (hostname: string) => {
   return null;
 };
 
-const inMemoryAnalyticsConsent: Partial<Record<AnalyticsUserType, boolean>> =
-  {};
+let inMemoryAdminAnalyticsConsent = false;
 
 const ADMIN_PATH_PREFIXES = [
   "/login",
@@ -59,11 +54,6 @@ const getTermsConsentStorageKey = (userType: AnalyticsUserType) =>
     ? CLIENT_TERMS_CONSENT_STORAGE_KEY
     : ADMIN_TERMS_CONSENT_STORAGE_KEY;
 
-const getAnalyticsConsentStorageKey = (userType: AnalyticsUserType) =>
-  userType === "client"
-    ? CLIENT_GA_CONSENT_STORAGE_KEY
-    : ADMIN_GA_CONSENT_STORAGE_KEY;
-
 export const hasTermsConsent = (userType: AnalyticsUserType) => {
   if (typeof window === "undefined") return false;
 
@@ -81,28 +71,16 @@ export const setTermsConsent = (userType: AnalyticsUserType) => {
 };
 
 export const hasAnalyticsConsent = (userType: AnalyticsUserType) => {
-  if (typeof window === "undefined") return false;
+  // Use existing rental records for borrower statistics until a new
+  // consent design is reviewed. Old session flags must not enable GA4.
+  if (userType === "client" || typeof window === "undefined") return false;
   try {
     return (
-      inMemoryAnalyticsConsent[userType] ??
-      (getConsentStorage(userType).getItem(
-        getAnalyticsConsentStorageKey(userType),
-      ) === "true")
+      inMemoryAdminAnalyticsConsent ||
+      localStorage.getItem(ADMIN_GA_CONSENT_STORAGE_KEY) === "true"
     );
   } catch {
-    return inMemoryAnalyticsConsent[userType] ?? false;
-  }
-};
-
-const storeAnalyticsConsent = (userType: AnalyticsUserType, allowed: boolean) => {
-  inMemoryAnalyticsConsent[userType] = allowed;
-  try {
-    const storage = getConsentStorage(userType);
-    const key = getAnalyticsConsentStorageKey(userType);
-    if (allowed) storage.setItem(key, "true");
-    else storage.removeItem(key);
-  } catch {
-    // If storage is blocked, honor the choice for the current document only.
+    return inMemoryAdminAnalyticsConsent;
   }
 };
 
@@ -183,8 +161,14 @@ const prepareGA4 = (pathname: string, allowed: boolean) => {
   return typeof window.gtag === "function";
 };
 
-export const grantAdminAnalyticsConsent = () =>
-  storeAnalyticsConsent("admin", true);
+export const grantAdminAnalyticsConsent = () => {
+  inMemoryAdminAnalyticsConsent = true;
+  try {
+    localStorage.setItem(ADMIN_GA_CONSENT_STORAGE_KEY, "true");
+  } catch {
+    // Retain the administrative setting in memory for this page.
+  }
+};
 
 export const trackPageView = (pagePath: string) => {
   const pathname = pagePath.split(/[?#]/)[0] || "/";
@@ -195,48 +179,4 @@ export const trackPageView = (pagePath: string) => {
   const context = pageContext(pathname);
   window.gtag?.("set", context);
   window.gtag?.("event", "page_view", context);
-};
-
-export const clientAnalyticsIsAvailable = () => canUseGA();
-
-export const setClientAnalyticsConsent = (allowed: boolean) => {
-  if (!canUseGA()) return;
-  const wasAllowed = hasAnalyticsConsent("client");
-  storeAnalyticsConsent("client", allowed);
-  const path = window.location.pathname;
-  if (resolveAnalyticsUserType(path) !== "client") return;
-  if (allowed && !wasAllowed) trackPageView(path);
-  else if (!allowed) prepareGA4(path, false);
-};
-
-export const trackRentalRequestSuccess = (
-  organizationId: number | undefined,
-  rentalId: number,
-) => {
-  if (
-    typeof window === "undefined" ||
-    window.location.pathname !== clientSubmitPath ||
-    typeof organizationId !== "number" ||
-    !Number.isSafeInteger(organizationId) ||
-    organizationId <= 0 ||
-    !Number.isSafeInteger(rentalId) ||
-    rentalId <= 0 ||
-    trackedRentalIds.has(rentalId) ||
-    !hasAnalyticsConsent("client")
-  )
-    return;
-
-  try {
-    if (!prepareGA4(clientSubmitPath, true)) return;
-    window.gtag?.("event", "rental_request_success", {
-      ...pageContext(clientSubmitPath),
-      send_to: GA_MEASUREMENT_ID,
-      // GA4 can coerce numeric-looking custom dimensions; keep this a label.
-      organization_id: `org_${organizationId}`,
-      deployment_environment: analyticsEnvironment(window.location.hostname),
-    });
-    trackedRentalIds.add(rentalId);
-  } catch {
-    // Analytics must never interrupt a completed rental request.
-  }
 };
