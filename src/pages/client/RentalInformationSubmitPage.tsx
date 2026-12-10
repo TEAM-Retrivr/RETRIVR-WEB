@@ -5,6 +5,7 @@ import { Layout } from "../../components/Layout";
 import Header from "../../components/Header";
 import CommonInput from "../../components/CommonInput";
 import { ConsentSectionCard } from "../../components/cards/client/ConsentSectionCard";
+import { trackRentalRequestSuccess } from "../../lib/analytics";
 import Button from "../../components/Button";
 import ErrorModal from "../../components/modals/ErrorModal";
 import {
@@ -437,6 +438,7 @@ const RentalInformationSubmitPage = () => {
         onSuccess: (response) => {
           sessionStorage.removeItem(CLIENT_RENTAL_SUBMIT_STATE_STORAGE_KEY);
           const createdRentalId = response.rentalId;
+          trackRentalRequestSuccess(organizationId, createdRentalId);
           const rentalIdQuery =
             Number.isFinite(createdRentalId) && createdRentalId > 0
               ? `&rentalId=${createdRentalId}`
