@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import ClientAnalyticsPreference from "../components/ClientAnalyticsPreference";
 import Header from "../components/Header";
 import { Layout } from "../components/Layout";
 import {
@@ -11,6 +13,7 @@ type LegalDocumentPageProps = {
   title: string;
   backTo: string;
   sections: LegalSection[];
+  analyticsPreference?: ReactNode;
 };
 
 const LegalDocumentPage = ({
@@ -18,6 +21,7 @@ const LegalDocumentPage = ({
   title,
   backTo,
   sections,
+  analyticsPreference,
 }: LegalDocumentPageProps) => {
   return (
     <Layout>
@@ -28,6 +32,7 @@ const LegalDocumentPage = ({
             {title}
           </h1>
           <div className="mt-5 flex flex-col gap-6 text-12px font-normal leading-[170%] text-neutral-gray-1">
+            {analyticsPreference}
             {sections.map((section, index) => (
               <section
                 key={section.title || `preamble-${index}`}
@@ -63,5 +68,6 @@ export const PublicPrivacyPage = () => (
     title="개인정보 처리방침"
     backTo="/"
     sections={PUBLIC_PRIVACY_SECTIONS}
+    analyticsPreference={<ClientAnalyticsPreference />}
   />
 );
