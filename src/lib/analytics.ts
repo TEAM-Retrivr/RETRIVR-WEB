@@ -13,7 +13,6 @@ declare global {
 }
 
 const GA_SCRIPT_ID = "ga4-script";
-const GA_MEASUREMENT_ID = import.meta.env.VITE_GA_ID?.trim();
 const clientSubmitPath = "/client-rental-information-submit";
 const trackedRentalIds = new Set<number>();
 
@@ -24,6 +23,22 @@ const analyticsEnvironment = (hostname: string) => {
   if (["localhost", "127.0.0.1", "[::1]"].includes(hostname)) return "local";
   return null;
 };
+
+const resolveMeasurementId = () => {
+  if (typeof window === "undefined") return undefined;
+  const environment = analyticsEnvironment(window.location.hostname);
+  const productionId = import.meta.env.VITE_GA_ID?.trim();
+
+  if (environment === "production") return productionId;
+  if (environment === "develop" || environment === "local") {
+    // Never fall back to the production tag on a test host.
+    const testId = import.meta.env.VITE_GA_TEST_ID?.trim();
+    return testId !== productionId ? testId : undefined;
+  }
+  return undefined;
+};
+
+const GA_MEASUREMENT_ID = resolveMeasurementId();
 
 let inMemoryAdminAnalyticsConsent = false;
 
@@ -180,7 +195,10 @@ export const trackPageView = (pagePath: string) => {
 
   const context = pageContext(pathname);
   window.gtag?.("set", context);
-  window.gtag?.("event", "page_view", context);
+  window.gtag?.("event", "page_view", {
+    ...context,
+    send_to: GA_MEASUREMENT_ID,
+  });
 };
 
 // Keep the event implementation for a future approved client consent flow.
