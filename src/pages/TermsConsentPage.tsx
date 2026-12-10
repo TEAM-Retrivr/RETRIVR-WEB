@@ -5,9 +5,8 @@ import { Layout } from "../components/Layout";
 import Button from "../components/Button";
 import CustomCheckBox from "../components/CustomCheckbox";
 import {
-  grantAnalyticsConsent,
+  grantAdminAnalyticsConsent,
   setTermsConsent,
-  trackPageView,
   type AnalyticsUserType,
 } from "../lib/analytics";
 import {
@@ -100,8 +99,7 @@ const TermsConsentPage = () => {
     if (!isAllRequiredChecked) return;
 
     setTermsConsent(userType);
-    grantAnalyticsConsent(userType);
-    trackPageView(`${location.pathname}${location.search}`);
+    if (userType === "admin") grantAdminAnalyticsConsent();
 
     if (userType === "client") {
       if (effectiveState?.nextState) {
