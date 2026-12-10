@@ -201,35 +201,67 @@ export const trackPageView = (pagePath: string) => {
   });
 };
 
-// Keep the event implementation for a future approved client consent flow.
+type RentalAnalyticsEventName =
+  | "rental_form_submit"
+  | "rental_request_success";
+
+const sendRentalAnalyticsEvent = (
+  name: RentalAnalyticsEventName,
+  organizationId: number | undefined,
+) => {
+  try {
+    if (
+      typeof window === "undefined" ||
+      window.location.pathname !== clientSubmitPath ||
+      typeof organizationId !== "number" ||
+      !Number.isSafeInteger(organizationId) ||
+      organizationId <= 0
+    )
+      return false;
+
+    const environment = analyticsEnvironment(window.location.hostname);
+    // Fixture-only QA requires a local Vite dev server, an explicit opt-in,
+    // and the dedicated Retrivr Test stream. It cannot enable public visitors.
+    const isLocalQa =
+      import.meta.env.DEV &&
+      import.meta.env.VITE_RENTAL_ANALYTICS_QA === "true" &&
+      environment === "local" &&
+      GA_MEASUREMENT_ID === "G-LWZ8MBT2ZK";
+
+    if (!hasAnalyticsConsent("client") && !isLocalQa) return false;
+    if (!prepareGA4(clientSubmitPath, true) || !window.gtag) return false;
+
+    window.gtag("event", name, {
+      ...pageContext(clientSubmitPath),
+      send_to: GA_MEASUREMENT_ID,
+      // GA4 can coerce numeric-looking custom dimensions; keep this a label.
+      organization_id: `org_${organizationId}`,
+      deployment_environment: environment,
+      ...(isLocalQa ? { debug_mode: true } : {}),
+    });
+    return true;
+  } catch {
+    // Analytics must never interrupt submission or a successful rental.
+    return false;
+  }
+};
+
+export const trackRentalFormSubmit = (organizationId: number | undefined) => {
+  // "form_submit" is reserved for GA4's browser-level form measurement.
+  sendRentalAnalyticsEvent("rental_form_submit", organizationId);
+};
+
 export const trackRentalRequestSuccess = (
   organizationId: number | undefined,
   rentalId: number,
 ) => {
   if (
-    typeof window === "undefined" ||
-    window.location.pathname !== clientSubmitPath ||
-    typeof organizationId !== "number" ||
-    !Number.isSafeInteger(organizationId) ||
-    organizationId <= 0 ||
     !Number.isSafeInteger(rentalId) ||
     rentalId <= 0 ||
-    trackedRentalIds.has(rentalId) ||
-    !hasAnalyticsConsent("client")
+    trackedRentalIds.has(rentalId)
   )
     return;
 
-  try {
-    if (!prepareGA4(clientSubmitPath, true)) return;
-    window.gtag?.("event", "rental_request_success", {
-      ...pageContext(clientSubmitPath),
-      send_to: GA_MEASUREMENT_ID,
-      // GA4 can coerce numeric-looking custom dimensions; keep this a label.
-      organization_id: `org_${organizationId}`,
-      deployment_environment: analyticsEnvironment(window.location.hostname),
-    });
+  if (sendRentalAnalyticsEvent("rental_request_success", organizationId))
     trackedRentalIds.add(rentalId);
-  } catch {
-    // Analytics must never interrupt a completed rental request.
-  }
 };

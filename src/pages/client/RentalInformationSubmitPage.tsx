@@ -5,7 +5,10 @@ import { Layout } from "../../components/Layout";
 import Header from "../../components/Header";
 import CommonInput from "../../components/CommonInput";
 import { ConsentSectionCard } from "../../components/cards/client/ConsentSectionCard";
-import { trackRentalRequestSuccess } from "../../lib/analytics";
+import {
+  trackRentalFormSubmit,
+  trackRentalRequestSuccess,
+} from "../../lib/analytics";
 import Button from "../../components/Button";
 import ErrorModal from "../../components/modals/ErrorModal";
 import {
@@ -429,6 +432,7 @@ const RentalInformationSubmitPage = () => {
           tokenId: phoneVerificationTokenId,
         };
 
+    trackRentalFormSubmit(organizationId);
     sendRentalRequest(
       {
         itemId,
