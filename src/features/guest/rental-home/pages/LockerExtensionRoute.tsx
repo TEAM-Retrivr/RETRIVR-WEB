@@ -7,12 +7,15 @@ import { LockerManagerApprovalDialog } from "../components/LockerManagerApproval
 import { RentalPlaceProvider } from "../components/RentalPlaceProvider";
 import { useRentalPlace } from "../model/rental-place.context";
 import { lockerErrorMessage } from "../model/locker.errors";
-import { isLockerId } from "../api/locker.api";
+import { isLockerId, isLockerPublicId } from "../api/locker.api";
 import {
   canUseLockerMockWrites,
   LOCKER_MOCK_WRITE_DISABLED_MESSAGE,
 } from "../api/client";
-import { EXTENSION_APPROVAL_UNAVAILABLE } from "../model/locker.extension";
+import {
+  EXTENSION_APPROVAL_UNAVAILABLE,
+  matchesExtensionContext,
+} from "../model/locker.extension";
 import {
   getRentalType,
   getSelectedLockerId,
@@ -34,9 +37,11 @@ const useBackToLockers = () => {
   return (clearSelection = false) => {
     const next = new URLSearchParams(params);
     if (clearSelection) next.delete("lockerId");
+    const nextState = { ...navigationState };
+    delete nextState.lockerExtension;
     navigate(rentalHomePath(next, "locker"), {
       replace: true,
-      state: navigationState,
+      state: nextState,
     });
   };
 };
@@ -51,12 +56,13 @@ const LockerExtensionStatusRoute = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [processed, setProcessed] = useState(false);
-  const { place } = useRentalPlace();
+  const { place, navigationState } = useRentalPlace();
+  const [params] = useSearchParams();
   const back = useBackToLockers();
   const query = useLockerExtensionStatus(publicId, extensionId, processed);
   const approval = useApproveLockerExtension(publicId, extensionId);
   const onHome = () => back(true);
-  if (!publicId.trim() || !isLockerId(extensionId))
+  if (!isLockerPublicId(publicId) || !isLockerId(extensionId))
     return (
       <LockerFeedback
         message="연장 요청 식별자가 올바르지 않습니다."
@@ -83,25 +89,44 @@ const LockerExtensionStatusRoute = ({
     );
   const status = processed ? "APPROVED" : (query.data?.status ?? "REQUESTED");
   const writesEnabled = canUseLockerMockWrites();
+  const sameRequest = Boolean(
+    query.data &&
+    matchesExtensionContext(navigationState.lockerExtension, {
+      publicId,
+      extensionId,
+      organizationId: place.id,
+      zoneId: params.get("zone") ?? "",
+      lockerId: params.get("lockerId") ?? "",
+      previousDueDate: query.data.previousDueDate,
+      newDueDate: query.data.newDueDate,
+    }),
+  );
+  const canApprove = writesEnabled && sameRequest;
+  const approvalUnavailableMessage = !writesEnabled
+    ? EXTENSION_APPROVAL_UNAVAILABLE
+    : !sameRequest
+      ? "현장 승인은 이 화면에서 직접 신청한 연장 요청만 이용할 수 있습니다."
+      : undefined;
   return (
     <>
       <LockerRequestPendingPage
         extension
         status={status}
         onHome={onHome}
-        onApprove={writesEnabled ? () => setOpen(true) : undefined}
-        approvalUnavailableMessage={
-          writesEnabled ? undefined : EXTENSION_APPROVAL_UNAVAILABLE
-        }
+        onApprove={canApprove ? () => setOpen(true) : undefined}
+        approvalUnavailableMessage={approvalUnavailableMessage}
       />
-      {writesEnabled && open && status === "REQUESTED" && (
+      {canApprove && open && status === "REQUESTED" && (
         <LockerManagerApprovalDialog
           onClose={() => {
             if (!approval.isPending) setOpen(false);
           }}
           onSubmit={async (input) => {
-            if (!canUseLockerMockWrites())
-              throw new Error(LOCKER_MOCK_WRITE_DISABLED_MESSAGE);
+            if (!canUseLockerMockWrites() || !sameRequest)
+              throw new Error(
+                approvalUnavailableMessage ??
+                  LOCKER_MOCK_WRITE_DISABLED_MESSAGE,
+              );
             try {
               await approval.mutateAsync({
                 ...input,
@@ -204,15 +229,24 @@ const LockerExtensionFormRoute = () => {
         onBack={onBack}
       />
     );
+  const extensionForm = form.data;
   return (
     <LockerExtensionPage
-      key={`${lockerId}:${form.data.rentalId}:${form.data.previousDueDate}`}
+      key={`${lockerId}:${extensionForm.rentalId}:${extensionForm.previousDueDate}`}
       placeName={place.name}
-      form={form.data}
+      form={extensionForm}
       onBack={onBack}
       onSubmit={async (body) => {
         try {
-          return await creation.mutateAsync({ lockerId, body });
+          const result = await creation.mutateAsync({ lockerId, body });
+          if (
+            result.previousDueDate !== extensionForm.previousDueDate ||
+            result.newDueDate !== extensionForm.newDueDate
+          )
+            throw new Error(
+              "연장 요청 기간이 확인한 내용과 일치하지 않습니다. 다시 신청하기 전 관리자에게 문의해주세요.",
+            );
+          return result;
         } finally {
           creation.reset();
         }
@@ -223,7 +257,18 @@ const LockerExtensionFormRoute = () => {
         next.set("extensionId", data.extensionId);
         navigate(lockerExtensionPath(next), {
           replace: true,
-          state: navigationState,
+          state: {
+            ...navigationState,
+            lockerExtension: {
+              publicId: data.rentalPublicId,
+              extensionId: data.extensionId,
+              organizationId: place.id,
+              zoneId,
+              lockerId,
+              previousDueDate: data.previousDueDate,
+              newDueDate: data.newDueDate,
+            },
+          },
         });
       }}
     />

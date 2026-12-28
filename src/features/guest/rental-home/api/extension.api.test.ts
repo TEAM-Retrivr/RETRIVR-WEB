@@ -21,6 +21,7 @@ import {
   extensionRequestBody,
   formatExtensionDate,
   lockerAction,
+  matchesExtensionContext,
 } from "../model/locker.extension";
 import { mapLocker } from "../model/locker.mappers";
 import { getRentalType, lockerExtensionPath, rentalHomePath } from "../routes";
@@ -372,6 +373,44 @@ test(
     assert.equal(calls.length, 0);
   },
 );
+test("경로 정규화가 가능한 연장 공개 ID는 HTTP 이전에 차단", async () => {
+  mock(() => {
+    throw new Error("HTTP 호출 금지");
+  });
+  for (const invalid of [".", "..", " public-id", "public-id ", ""]) {
+    await assert.rejects(
+      getLockerExtensionStatus(invalid, extensionId),
+      /식별자/,
+    );
+  }
+  assert.equal(calls.length, 0);
+});
+test("현장 연장 모의 승인은 직접 생성한 기관·구역·사물함·요청 ID 및 화면 기간 맥락이 필요", () => {
+  const expected = {
+    publicId,
+    extensionId,
+    organizationId: 42,
+    zoneId: rentalId,
+    lockerId,
+    previousDueDate: form.previousDueDate,
+    newDueDate: form.newDueDate,
+  };
+  assert.equal(matchesExtensionContext(expected, expected), true);
+  assert.equal(matchesExtensionContext(null, expected), false);
+  for (const mismatch of [
+    { organizationId: 43 },
+    { extensionId: rentalId },
+    { lockerId: rentalId },
+    { zoneId: lockerId },
+    { newDueDate: "2026-10-15" },
+    { publicId: "another" },
+  ]) {
+    assert.equal(
+      matchesExtensionContext({ ...expected, ...mismatch }, expected),
+      false,
+    );
+  }
+});
 test("연장 경로는 renewal/locker-extension, 대여지명와 두 식별자를 보존 및 홈 복귀 시 제거", () => {
   const params = new URLSearchParams({
     place: "A&B 대여지",

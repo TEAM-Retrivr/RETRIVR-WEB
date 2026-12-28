@@ -8,6 +8,35 @@ export const EXTENSION_CREATE_UNAVAILABLE =
 export const EXTENSION_APPROVAL_UNAVAILABLE =
   "정확한 연장 요청 지정 API 지원이 필요합니다. 현재 현장 승인은 로컬 모의 환경에서만 가능합니다.";
 
+export type LockerExtensionContext = {
+  publicId: string;
+  extensionId: string;
+  organizationId: number;
+  zoneId: string;
+  lockerId: string;
+  previousDueDate: string;
+  newDueDate: string;
+};
+
+// Even in a local fixture, only a request created from the current form can be
+// approved. URLs copied into a different tab may still check read-only status.
+export const matchesExtensionContext = (
+  actual: unknown,
+  expected: LockerExtensionContext,
+) => {
+  if (!actual || typeof actual !== "object") return false;
+  const context = actual as Partial<LockerExtensionContext>;
+  return (
+    context.publicId === expected.publicId &&
+    context.extensionId === expected.extensionId &&
+    context.organizationId === expected.organizationId &&
+    context.zoneId === expected.zoneId &&
+    context.lockerId === expected.lockerId &&
+    context.previousDueDate === expected.previousDueDate &&
+    context.newDueDate === expected.newDueDate
+  );
+};
+
 export type LockerAction = "rent" | "extend";
 export const lockerAction = (locker: Locker): LockerAction | null =>
   locker.status === "available"

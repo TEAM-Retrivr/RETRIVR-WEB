@@ -8,7 +8,7 @@ import {
   type LockerExtensionResponse,
 } from "../api/extension.api";
 import type { LockerManagerApproval } from "../api/approval.api";
-import { isLockerId } from "../api/locker.api";
+import { isLockerId, isLockerPublicId } from "../api/locker.api";
 import { lockerKeys } from "./useLockerQueries";
 
 const extensionKeys = {
@@ -35,7 +35,8 @@ export const useLockerExtensionStatus = (
     queryKey: extensionKeys.status(publicId, extensionId),
     queryFn: ({ signal }) =>
       getLockerExtensionStatus(publicId, extensionId, signal),
-    enabled: Boolean(publicId.trim()) && isLockerId(extensionId) && !processed,
+    enabled:
+      isLockerPublicId(publicId) && isLockerId(extensionId) && !processed,
     retry: false,
     refetchInterval: (query) =>
       query.state.data?.status === "REQUESTED" ? 10_000 : false,

@@ -7,7 +7,6 @@ import {
   ShortcutSection,
   ShortcutChipSection,
   ShortcutResult,
-  NoShortcutResult,
 } from "./HomeShortcut.styles";
 
 const HomeShortcut = () => {

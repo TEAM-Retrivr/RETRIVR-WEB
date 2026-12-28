@@ -3,7 +3,7 @@ import {
   LOCKER_MOCK_WRITE_DISABLED_MESSAGE,
   rentalHomeClient,
 } from "./client";
-import { isLockerId } from "./locker.api";
+import { isLockerId, isLockerPublicId } from "./locker.api";
 import type {
   LockerActionResponse,
   LockerApprovalRequest,
@@ -49,7 +49,7 @@ const idPath = (lockerId: string) => {
   return encodeURIComponent(lockerId);
 };
 const extensionPath = (publicId: string, extensionId: string) => {
-  if (!publicId.trim() || !isLockerId(extensionId))
+  if (!isLockerPublicId(publicId) || !isLockerId(extensionId))
     throw new Error("연장 요청 식별자가 올바르지 않습니다.");
   return `/api/public/v1/locker-rentals/${encodeURIComponent(publicId)}/extensions/latest`;
 };
@@ -89,8 +89,7 @@ export const isEligibleExtensionForm = (form: LockerExtensionForm) =>
 const validExtensionResponse = (data: LockerExtensionResponse) =>
   !!data &&
   isLockerId(data.extensionId) &&
-  typeof data.rentalPublicId === "string" &&
-  !!data.rentalPublicId.trim() &&
+  isLockerPublicId(data.rentalPublicId) &&
   ["REQUESTED", "APPROVED", "REJECTED"].includes(data.status) &&
   validDate(data.previousDueDate) &&
   validDate(data.newDueDate) &&
@@ -181,6 +180,7 @@ export const completeLockerExtensionApproval = async (
   input: LockerManagerApproval,
 ) => {
   assertExtensionMockWrites();
+  extensionPath(publicId, extensionId);
   const body = await getLockerApprovalBody(input);
   // Recheck the selected extension in local mock QA only. Production needs
   // a server-side conditional operation; a GET followed by POST is not atomic.
