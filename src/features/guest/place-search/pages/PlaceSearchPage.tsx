@@ -38,7 +38,7 @@ const PlaceSearchPage = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [query, setQuery] = useState("");
-  const { keyword, organizations, isLoading, isError } = usePlaceSearch(query);
+  const { keyword, places, isLoading, isError } = usePlaceSearch(query);
 
   const closeSearch = () => {
     inputRef.current?.blur();
@@ -61,7 +61,7 @@ const PlaceSearchPage = () => {
       return;
     }
 
-    // 추천 항목은 ID가 없는 시안 데이터이므로 같은 이름으로 검색한다.
+    // 자동완성/추천 항목은 ID가 없으므로 검색어로 사용하고 실제 대여지를 선택한다.
     setQuery(place.name);
     setIsSearching(true);
     inputRef.current?.focus();
@@ -127,18 +127,25 @@ const PlaceSearchPage = () => {
               keyword=""
               onSelect={selectPlace}
             />
+          ) : places.length > 0 ? (
+            <>
+              <PlaceResultList
+                places={places}
+                keyword={keyword}
+                onSelect={selectPlace}
+              />
+              {isError && (
+                <SearchMessage role="alert">
+                  대여 기관을 검색하는 중 오류가 발생했습니다.
+                </SearchMessage>
+              )}
+            </>
           ) : isLoading ? (
             <SearchMessage role="status">검색 중...</SearchMessage>
           ) : isError ? (
             <SearchMessage role="alert">
               대여 기관을 검색하는 중 오류가 발생했습니다.
             </SearchMessage>
-          ) : organizations.length > 0 ? (
-            <PlaceResultList
-              places={organizations}
-              keyword={keyword}
-              onSelect={selectPlace}
-            />
           ) : (
             <SearchMessage role="status">검색결과가 없습니다</SearchMessage>
           )}
