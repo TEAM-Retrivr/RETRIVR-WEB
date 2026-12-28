@@ -41,10 +41,19 @@ import {
   CartNotice,
 } from "./RentalListingPage.styles";
 
-const RentalListingPage = () => {
+type RentalListingPageProps = {
+  selectedOrganization?: RentalListingState;
+  onSelectLockers?: () => void;
+};
+
+const RentalListingPage = ({
+  selectedOrganization,
+  onSelectLockers,
+}: RentalListingPageProps) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const state = location.state as RentalListingState | null;
+  const state =
+    selectedOrganization ?? (location.state as RentalListingState | null);
   const organizationId = getOrganizationId(state);
   const [tab, setTab] = useState<RentalTab>("items");
   const [cartNotice, setCartNotice] = useState<{
@@ -181,6 +190,10 @@ const RentalListingPage = () => {
             value={tab}
             onChange={(value) => {
               sheet.close();
+              if (value === "lockers" && onSelectLockers) {
+                onSelectLockers();
+                return;
+              }
               setTab(value);
             }}
           />

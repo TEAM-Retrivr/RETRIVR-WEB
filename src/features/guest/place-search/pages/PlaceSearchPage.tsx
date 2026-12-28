@@ -11,6 +11,7 @@ import {
   type PlaceResult,
 } from "../components/PlaceResultList";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
+import { rentalHomePath } from "../../rental-home/routes";
 import {
   ClearButton,
   Heading,
@@ -50,10 +51,11 @@ const PlaceSearchPage = () => {
       Number.isSafeInteger(place.organizationId) &&
       (place.organizationId ?? 0) > 0
     ) {
-      navigate("/renewal/rental-listing", {
+      navigate(rentalHomePath(new URLSearchParams(), "item", place.name), {
         state: {
           organizationId: place.organizationId,
           organizationName: place.name,
+          rentalPlace: { id: place.organizationId, name: place.name },
         },
       });
       return;

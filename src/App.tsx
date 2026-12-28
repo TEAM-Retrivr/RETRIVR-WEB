@@ -42,6 +42,7 @@ import PlaceSearchPage from "./features/guest/place-search/pages/PlaceSearchPage
 import RentalListingPage from "./features/guest/rent/listing/pages/RentalListingPage";
 import RentalCartPage from "./features/guest/rent/cart/pages/RentalCartPage";
 import RentalSubmitPage from "./features/guest/rent/submit/pages/RentalSubmitPage";
+import RentalHomePage from "./features/guest/rental-home/pages/RentalHomePage";
 
 type UserType = "admin" | "client";
 
@@ -128,6 +129,7 @@ function App() {
         </Route>
         {/* Renewal */}
         <Route path="/renewal/place-search" element={<PlaceSearchPage />} />
+        <Route path="/renewal/rental-home/" element={<RentalHomePage />} />
         <Route path="/renewal/rental-listing" element={<RentalListingPage />} />
         <Route path="/renewal/rental-cart" element={<RentalCartPage />} />
         <Route path="/renewal/rental-submit" element={<RentalSubmitPage />} />
