@@ -29,6 +29,8 @@ import {
 } from "../../rental-home/model/locker.extension";
 import { lockerErrorMessage } from "../../rental-home/model/locker.errors";
 import extensionChevron from "../assets/extension-chevron.svg";
+import { canUseLockerMockWrites } from "../../rental-home/api/client";
+import { EXTENSION_CREATE_UNAVAILABLE } from "../../rental-home/model/locker.extension";
 
 const Dates = styled(SummaryDetails)`
   div {
@@ -83,7 +85,9 @@ export const LockerExtensionPage = ({
     (next: RentalVerificationCredentials | null) => setCredentials(next),
     [],
   );
+  const writesEnabled = canUseLockerMockWrites();
   const canSubmit =
+    writesEnabled &&
     !busy &&
     !submitted &&
     canSubmitExtension(values, form.borrowerFields, credentials);
@@ -102,6 +106,7 @@ export const LockerExtensionPage = ({
         onSubmit={async (event) => {
           event.preventDefault();
           if (
+            !canUseLockerMockWrites() ||
             !canSubmit ||
             !credentials ||
             !("phone" in credentials) ||
@@ -157,9 +162,13 @@ export const LockerExtensionPage = ({
           fields={form.borrowerFields}
           onChange={setValues}
           onVerificationChange={updateCredentials}
-          disabled={busy || submitted}
+          disabled={!writesEnabled || busy || submitted}
         />
-        <ExtensionNotice>관리자 승인 후 연장이 완료됩니다</ExtensionNotice>
+        <ExtensionNotice role="status">
+          {writesEnabled
+            ? "로컬 모의: 관리자 승인 후 연장이 완료됩니다"
+            : EXTENSION_CREATE_UNAVAILABLE}
+        </ExtensionNotice>
         {error && <SubmitError role="alert">{error}</SubmitError>}
         <LockerActionBar
           submit

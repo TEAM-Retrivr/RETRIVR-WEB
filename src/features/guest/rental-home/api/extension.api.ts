@@ -1,4 +1,8 @@
-import { rentalHomeClient } from "./client";
+import {
+  canUseLockerMockWrites,
+  LOCKER_MOCK_WRITE_DISABLED_MESSAGE,
+  rentalHomeClient,
+} from "./client";
 import { isLockerId } from "./locker.api";
 import type {
   LockerActionResponse,
@@ -109,10 +113,21 @@ export const getLockerExtensionForm = async (
   return data;
 };
 
+// The publicly documented MOCK create endpoint identifies only the locker,
+// not the rentalId or terms shown by extension-form. Approval identifies only
+// the latest request, not the extensionId. A preceding GET cannot prevent a
+// concurrent change before the POST. Keep writes strictly in the shared opt-in
+// local mock environment until the backend provides an atomic identity contract.
+const assertExtensionMockWrites = () => {
+  if (!canUseLockerMockWrites())
+    throw new Error(LOCKER_MOCK_WRITE_DISABLED_MESSAGE);
+};
+
 export const createLockerExtension = async (
   lockerId: string,
   body: LockerExtensionCreateRequest,
 ) => {
+  assertExtensionMockWrites();
   const { data } = await rentalHomeClient.post<LockerExtensionResponse>(
     `/api/public/v1/lockers/${idPath(lockerId)}/extensions`,
     body,
@@ -147,6 +162,7 @@ export const approveLockerExtension = async (
   extensionId: string,
   body: LockerApprovalRequest,
 ) => {
+  assertExtensionMockWrites();
   const { data } = await rentalHomeClient.post<LockerActionResponse>(
     `${extensionPath(publicId, extensionId)}/approve`,
     body,
@@ -164,8 +180,10 @@ export const completeLockerExtensionApproval = async (
   extensionId: string,
   input: LockerManagerApproval,
 ) => {
+  assertExtensionMockWrites();
   const body = await getLockerApprovalBody(input);
-  // The documented endpoint approves the latest extension. Never approve another request.
+  // Recheck the selected extension in local mock QA only. Production needs
+  // a server-side conditional operation; a GET followed by POST is not atomic.
   const status = await getLockerExtensionStatus(publicId, extensionId);
   if (status.status !== "REQUESTED")
     throw new Error("이미 처리된 연장 요청입니다.");

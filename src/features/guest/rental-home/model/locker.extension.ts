@@ -3,6 +3,11 @@ import type { LockerBorrowerValues } from "../../locker-rental/components/Locker
 import type { RentalVerificationCredentials } from "../../rent/submit/hooks/useRentalVerification";
 import type { LockerBorrowerFieldResponse } from "../api/locker.types";
 
+export const EXTENSION_CREATE_UNAVAILABLE =
+  "연장 대상과 기간 확인 API 지원이 필요합니다. 현재 연장 신청은 로컬 모의 환경에서만 가능합니다.";
+export const EXTENSION_APPROVAL_UNAVAILABLE =
+  "정확한 연장 요청 지정 API 지원이 필요합니다. 현재 현장 승인은 로컬 모의 환경에서만 가능합니다.";
+
 export type LockerAction = "rent" | "extend";
 export const lockerAction = (locker: Locker): LockerAction | null =>
   locker.status === "available"

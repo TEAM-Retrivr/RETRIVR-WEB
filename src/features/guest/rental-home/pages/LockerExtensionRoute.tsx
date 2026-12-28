@@ -9,6 +9,11 @@ import { useRentalPlace } from "../model/rental-place.context";
 import { lockerErrorMessage } from "../model/locker.errors";
 import { isLockerId } from "../api/locker.api";
 import {
+  canUseLockerMockWrites,
+  LOCKER_MOCK_WRITE_DISABLED_MESSAGE,
+} from "../api/client";
+import { EXTENSION_APPROVAL_UNAVAILABLE } from "../model/locker.extension";
+import {
   getRentalType,
   getSelectedLockerId,
   lockerExtensionPath,
@@ -77,20 +82,26 @@ const LockerExtensionStatusRoute = ({
       />
     );
   const status = processed ? "APPROVED" : (query.data?.status ?? "REQUESTED");
+  const writesEnabled = canUseLockerMockWrites();
   return (
     <>
       <LockerRequestPendingPage
         extension
         status={status}
         onHome={onHome}
-        onApprove={() => setOpen(true)}
+        onApprove={writesEnabled ? () => setOpen(true) : undefined}
+        approvalUnavailableMessage={
+          writesEnabled ? undefined : EXTENSION_APPROVAL_UNAVAILABLE
+        }
       />
-      {open && status === "REQUESTED" && (
+      {writesEnabled && open && status === "REQUESTED" && (
         <LockerManagerApprovalDialog
           onClose={() => {
             if (!approval.isPending) setOpen(false);
           }}
           onSubmit={async (input) => {
+            if (!canUseLockerMockWrites())
+              throw new Error(LOCKER_MOCK_WRITE_DISABLED_MESSAGE);
             try {
               await approval.mutateAsync({
                 ...input,
