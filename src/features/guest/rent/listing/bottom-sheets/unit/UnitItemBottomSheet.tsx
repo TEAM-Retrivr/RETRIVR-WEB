@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import ItemStatusCard from "../../../../../../components/cards/admin/management/ItemStatusCard";
-import ButtonBar from "../../../../../common/components/buttons/ButtonBar";
+import { RentalCartActions } from "../../../cart/components/RentalCartActions";
 import type { RentalItem, RentalUnit } from "../../types";
 import { isUnitAvailable } from "../../types";
 import ItemDetailCard from "../../components/cards/ItemDetailCard";
@@ -21,8 +21,16 @@ type Props = {
   item: RentalItem;
   units: RentalUnit[];
   onRent: (unit: RentalUnit) => void;
+  onAddToCart: (unit: RentalUnit) => void;
+  isInCart: (unit: RentalUnit) => boolean;
 };
-const UnitItemBottomSheet = ({ item, units, onRent }: Props) => {
+const UnitItemBottomSheet = ({
+  item,
+  units,
+  onRent,
+  onAddToCart,
+  isInCart,
+}: Props) => {
   const closeSheet = useItemBottomSheetClose();
   const [expanded, setExpanded] = useState(true);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -38,6 +46,7 @@ const UnitItemBottomSheet = ({ item, units, onRent }: Props) => {
           ref={selectRef}
           type="button"
           aria-expanded={expanded}
+          $hasSelection={Boolean(selected)}
           aria-controls="rental-unit-list"
           onClick={() => setExpanded((value) => !value)}
         >
@@ -102,10 +111,13 @@ const UnitItemBottomSheet = ({ item, units, onRent }: Props) => {
           </CollapseBody>
         </Collapse>
       </Selection>
-      <ButtonBar
-        label="대여하기"
+      <RentalCartActions
         disabled={!selected || !item.isActive || item.availableQuantity <= 0}
-        onClick={() => {
+        alreadyAdded={selected ? isInCart(selected) : false}
+        onAdd={() => {
+          if (selected) closeSheet(() => onAddToCart(selected));
+        }}
+        onRent={() => {
           if (selected) closeSheet(() => onRent(selected));
         }}
       />

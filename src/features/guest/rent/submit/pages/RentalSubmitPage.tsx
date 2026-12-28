@@ -17,6 +17,8 @@ import ContactVerificationField from "../components/form/ContactVerificationFiel
 import ButtonBar from "../../../../common/components/buttons/ButtonBar";
 import type { RentalVerificationCredentials } from "../hooks/useRentalVerification";
 import RentalConsentCard from "../components/cards/RentalConsentCard";
+import { cartEntryKey } from "../../cart/model/cart";
+import { useRentalCart } from "../../cart/model/useRentalCart";
 import {
   Padding,
   Border,
@@ -56,6 +58,7 @@ type RentalRouteState = {
   organizationName?: string;
   rentalItem?: ItemResponse["items"][number];
   itemUnitLabel?: string;
+  cartEntryKey?: string;
   guaranteedGoods?: string;
   borrowerRequirements?: { label: string; required: boolean }[];
 };
@@ -220,6 +223,16 @@ const RentalSubmitPage = ({
     };
     try {
       const response = await rentalRequest.mutateAsync({ itemId, ...body });
+      if (
+        organizationId &&
+        positiveId(response.rentalId) &&
+        routeState?.cartEntryKey ===
+          cartEntryKey(itemId, itemUnitId || undefined)
+      ) {
+        useRentalCart
+          .getState()
+          .remove(organizationId, routeState.cartEntryKey);
+      }
       const params = new URLSearchParams();
       if (positiveId(response.rentalId))
         params.set("rentalId", String(response.rentalId));

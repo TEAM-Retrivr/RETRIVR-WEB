@@ -18,6 +18,14 @@ import ItemBottomSheet from "../bottom-sheets/ItemBottomSheet";
 import NonUnitItemBottomSheet from "../bottom-sheets/non-unit/NonUnitItemBottomSheet";
 import UnitItemBottomSheet from "../bottom-sheets/unit/UnitItemBottomSheet";
 import { useRentalItemSheet } from "../hooks/useRentalItemSheet";
+import { CartEntryButton } from "../../cart/components/CartEntryButton";
+import {
+  cartEntryKey,
+  createCartEntry,
+  EMPTY_CART,
+  getCartTypeCount,
+} from "../../cart/model/cart";
+import { useRentalCart } from "../../cart/model/useRentalCart";
 import {
   Surface,
   StickyHeader,
@@ -29,6 +37,7 @@ import {
   ItemList,
   Message,
   Retry,
+  CartNotice,
 } from "./RentalListingPage.styles";
 
 const RentalListingPage = () => {
@@ -37,6 +46,14 @@ const RentalListingPage = () => {
   const state = location.state as RentalListingState | null;
   const organizationId = getOrganizationId(state);
   const [tab, setTab] = useState<RentalTab>("items");
+  const [cartNotice, setCartNotice] = useState<{
+    organizationId: number;
+    message: string;
+  } | null>(null);
+  const cart = useRentalCart(
+    ({ carts }) => carts[organizationId] ?? EMPTY_CART,
+  );
+  const addCart = useRentalCart(({ add }) => add);
   const sheet = useRentalItemSheet(organizationId);
   const list = useItemList({
     organizationId,
@@ -107,17 +124,35 @@ const RentalListingPage = () => {
     });
   };
 
+  const addToCart = (item: RentalItem, unit?: RentalUnit) => {
+    addCart(organizationId, createCartEntry(item, unit));
+    setCartNotice({ organizationId, message: "장바구니에 담았어요." });
+  };
+
   if (!organizationId) return <Navigate to="/renewal/place-search" replace />;
 
   return (
     <PageLayout>
       <Surface>
         <StickyHeader>
-          <TitleHeader
-            placeName={organizationName}
-            onClick={() => navigate("/renewal/place-search")}
+          <TitleHeader onClick={() => navigate("/renewal/place-search")} />
+          <CartEntryButton
+            count={getCartTypeCount(cart)}
+            onClick={() =>
+              navigate("/renewal/rental-cart", {
+                state: {
+                  ...state,
+                  organizationId,
+                  organizationName,
+                  returnPath: location.pathname + location.search,
+                },
+              })
+            }
           />
         </StickyHeader>
+        {cartNotice?.organizationId === organizationId && (
+          <CartNotice role="status">{cartNotice.message}</CartNotice>
+        )}
         <OrganizationSection>
           <OrganizationInfo
             name={organizationName}
@@ -238,11 +273,22 @@ const RentalListingPage = () => {
               item={selectedItem}
               units={detail.itemUnits ?? []}
               onRent={(unit) => rent(selectedItem, unit)}
+              onAddToCart={(unit) => addToCart(selectedItem, unit)}
+              isInCart={(unit) =>
+                cart.some(
+                  ({ key }) =>
+                    key === cartEntryKey(selectedItem.itemId, unit.itemUnitId),
+                )
+              }
             />
           ) : (
             <NonUnitItemBottomSheet
               item={selectedItem}
               onRent={() => rent(selectedItem)}
+              onAddToCart={() => addToCart(selectedItem)}
+              alreadyAdded={cart.some(
+                ({ key }) => key === cartEntryKey(selectedItem.itemId),
+              )}
             />
           )}
         </ItemBottomSheet>

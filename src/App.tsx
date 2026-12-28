@@ -40,6 +40,7 @@ import { hasTermsConsent, trackPageView } from "./lib/analytics";
 import AdminHomePage from "./features/admin/home/pages/AdminHomePage";
 import PlaceSearchPage from "./features/guest/place-search/pages/PlaceSearchPage";
 import RentalListingPage from "./features/guest/rent/listing/pages/RentalListingPage";
+import RentalCartPage from "./features/guest/rent/cart/pages/RentalCartPage";
 import RentalSubmitPage from "./features/guest/rent/submit/pages/RentalSubmitPage";
 
 type UserType = "admin" | "client";
@@ -128,6 +129,7 @@ function App() {
         {/* Renewal */}
         <Route path="/renewal/place-search" element={<PlaceSearchPage />} />
         <Route path="/renewal/rental-listing" element={<RentalListingPage />} />
+        <Route path="/renewal/rental-cart" element={<RentalCartPage />} />
         <Route path="/renewal/rental-submit" element={<RentalSubmitPage />} />
         <Route path="/renewal/admin-home" element={<AdminHomePage />} />
         {/* Auth-required */}
