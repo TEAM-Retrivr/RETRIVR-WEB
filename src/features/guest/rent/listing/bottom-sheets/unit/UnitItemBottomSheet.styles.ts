@@ -4,13 +4,16 @@ export const Content = styled.div`
   display: flex;
   flex-direction: column;
   gap: 20px;
+  & > :last-child {
+    margin-top: 10px;
+  }
 `;
 export const Selection = styled.div`
   overflow: hidden;
   border: 1px solid ${theme.colors.gray[200]};
   border-radius: 12px;
 `;
-export const Select = styled.button`
+export const Select = styled.button<{ $hasSelection: boolean }>`
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -19,7 +22,11 @@ export const Select = styled.button`
   padding: 12px 20px;
   border: 0;
   background: ${theme.colors.gray[0]};
-  color: ${theme.colors.gray[900]};
+  color: ${({ $hasSelection }) =>
+    $hasSelection ? theme.colors.gray[900] : theme.colors.gray[500]};
+  &[aria-expanded="false"] {
+    padding-block: 14px;
+  }
   font-family: ${theme.fontFamily.primary};
   ${theme.typography.label1};
   cursor: pointer;

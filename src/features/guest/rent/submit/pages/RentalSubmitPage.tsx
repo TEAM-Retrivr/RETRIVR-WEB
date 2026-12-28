@@ -2,6 +2,12 @@ import { useCallback, useRef, useState } from "react";
 import { isAxiosError } from "axios";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  confirmedCartRemovalKey,
+  hasAvailableSelectedUnit,
+  isConfirmedRentalResponse,
+} from "../../cart/model/cart";
+import { useRentalCart } from "../../cart/model/useRentalCart";
+import {
   useItemDetail,
   useSendRentalRequest,
 } from "../../../../../hooks/queries/useClientQueries";
@@ -59,6 +65,7 @@ type RentalRouteState = {
   organizationName?: string;
   rentalItem?: ItemResponse["items"][number];
   itemUnitLabel?: string;
+  cartEntryKey?: string;
   guaranteedGoods?: string;
   borrowerRequirements?: { label: string; required: boolean }[];
 };
@@ -183,15 +190,11 @@ const RentalSubmitPage = ({
       ({ label, required }) =>
         !required || Boolean(additionalFields[label]?.trim()),
     );
-  const hasSelectedUnit =
-    itemDetail.data?.itemManagementType !== "UNIT" ||
-    Boolean(
-      itemUnitId &&
-      itemDetail.data.itemUnits?.some((unit) => unit.itemUnitId === itemUnitId),
-    );
+  const hasSelectedUnit = hasAvailableSelectedUnit(itemDetail.data, itemUnitId);
   const canSubmit =
     itemId > 0 &&
     isMembershipReady &&
+    !itemDetail.isFetching &&
     isContactVerified &&
     hasRequiredFields &&
     consentChecked &&
@@ -223,6 +226,23 @@ const RentalSubmitPage = ({
     };
     try {
       const response = await rentalRequest.mutateAsync({ itemId, ...body });
+      if (
+        !isConfirmedRentalResponse(response, itemId, itemUnitId || undefined)
+      ) {
+        setSubmitError(
+          "대여 요청 결과를 확인할 수 없습니다. 다시 신청하기 전에 관리자에게 문의해주세요.",
+        );
+        return;
+      }
+      const completedCartKey = confirmedCartRemovalKey(
+        response,
+        organizationId,
+        itemId,
+        itemUnitId || undefined,
+        routeState?.cartEntryKey,
+      );
+      if (completedCartKey)
+        useRentalCart.getState().remove(organizationId, completedCartKey);
       const params = new URLSearchParams();
       if (positiveId(response.rentalId))
         params.set("rentalId", String(response.rentalId));
@@ -357,7 +377,9 @@ const RentalSubmitPage = ({
           )} */}
           {itemId > 0 && !hasSelectedUnit && (
             <SubmitFeedback role="status">
-              대여할 세부 물품을 선택해주세요.
+              {itemUnitId
+                ? "선택한 세부 물품은 현재 대여할 수 없습니다. 목록에서 다시 선택해주세요."
+                : "대여할 세부 물품을 선택해주세요."}
             </SubmitFeedback>
           )}
           {submitError && (
