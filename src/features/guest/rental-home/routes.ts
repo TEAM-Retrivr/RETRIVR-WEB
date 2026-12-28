@@ -41,6 +41,7 @@ export const rentalRoutePath = (
     next.delete("zone");
     next.delete("lockerId");
     next.delete("publicId");
+    next.delete("extensionId");
   }
   const query = next.toString().replace(/(^|&)(item|locker)=(?=&|$)/g, "$1$2");
   return `${pathname}?${query}`;
@@ -53,7 +54,11 @@ export const rentalHomePath = (
 ) => {
   const next = new URLSearchParams(params);
   next.delete("publicId");
+  next.delete("extensionId");
   return rentalRoutePath("/renewal/rental-home/", next, type, placeName);
 };
 export const rentalSubmitPath = (params: URLSearchParams) =>
   rentalRoutePath("/renewal/rental-submit", params, "locker");
+
+export const lockerExtensionPath = (params: URLSearchParams) =>
+  rentalRoutePath("/renewal/locker-extension", params, "locker");

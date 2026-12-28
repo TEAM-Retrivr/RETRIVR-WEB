@@ -8,6 +8,7 @@ import { LockerZoneTabs } from "../components/LockerZoneTabs";
 import { RentalTypeTabs } from "../components/RentalTypeTabs";
 import { Toolbar, ToolbarTitle } from "../components/LockerHome.styles";
 import type { LockerSelection, LockerView, LockerZone } from "../types";
+import { lockerAction } from "../../rental-home/model/locker.extension";
 
 export type LockerHomePageProps = {
   placeName: string;
@@ -22,6 +23,7 @@ export type LockerHomePageProps = {
   onBack: () => void;
   onItems: () => void;
   onRequest: (selection: LockerSelection) => void;
+  onExtend: (selection: LockerSelection) => void;
 };
 
 export const LockerHomePage = ({
@@ -37,11 +39,12 @@ export const LockerHomePage = ({
   onBack,
   onItems,
   onRequest,
+  onExtend,
 }: LockerHomePageProps) => {
   const [view, setView] = useState<LockerView>("list");
   const zone = zones.find((candidate) => candidate.id === zoneId);
   const selected = zone?.lockers.find(
-    (locker) => locker.id === lockerId && locker.status === "available",
+    (locker) => locker.id === lockerId && Boolean(lockerAction(locker)),
   );
 
   return (
@@ -77,8 +80,13 @@ export const LockerHomePage = ({
       {zone && selected && !loading && !error && (
         <LockerActionBar
           floating
-          label={`${zone.name} ${selected.number} 대여하기`}
-          onClick={() => onRequest({ zone, locker: selected })}
+          label={`${zone.name} ${selected.number} ${lockerAction(selected) === "extend" ? "연장하기" : "대여하기"}`}
+          onClick={() =>
+            (lockerAction(selected) === "extend" ? onExtend : onRequest)({
+              zone,
+              locker: selected,
+            })
+          }
         />
       )}
     </LockerLayout>

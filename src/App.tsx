@@ -43,6 +43,7 @@ import RentalListingPage from "./features/guest/rent/listing/pages/RentalListing
 import RentalCartPage from "./features/guest/rent/cart/pages/RentalCartPage";
 import RentalSubmitPage from "./features/guest/rent/submit/pages/RentalSubmitPage";
 import RentalHomePage from "./features/guest/rental-home/pages/RentalHomePage";
+import { LockerExtensionRoute } from "./features/guest/rental-home/pages/LockerExtensionRoute";
 
 type UserType = "admin" | "client";
 
@@ -133,6 +134,10 @@ function App() {
         <Route path="/renewal/rental-listing" element={<RentalListingPage />} />
         <Route path="/renewal/rental-cart" element={<RentalCartPage />} />
         <Route path="/renewal/rental-submit" element={<RentalSubmitPage />} />
+        <Route
+          path="/renewal/locker-extension"
+          element={<LockerExtensionRoute />}
+        />
         <Route path="/renewal/admin-home" element={<AdminHomePage />} />
         {/* Auth-required */}
         <Route element={<AuthGate />}>

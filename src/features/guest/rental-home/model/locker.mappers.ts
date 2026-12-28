@@ -17,6 +17,8 @@ export const mapLocker = (locker: PublicLockerResponse): Locker => ({
   id: locker.lockerId,
   number: locker.label,
   status: statuses[locker.status] ?? "unavailable",
+  extensionAvailable:
+    locker.status === "RENTED" && locker.extensionAvailable === true,
   row: locker.rowIndex + 1,
   column: locker.columnIndex + 1,
 });

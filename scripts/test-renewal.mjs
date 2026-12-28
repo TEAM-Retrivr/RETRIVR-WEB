@@ -41,6 +41,8 @@ try {
       "--bundle",
       "--platform=node",
       "--format=cjs",
+      "--jsx=automatic",
+      "--loader:.svg=dataurl",
       "--outbase=src",
       "--out-extension:.js=.cjs",
       `--outdir=${temp}`,

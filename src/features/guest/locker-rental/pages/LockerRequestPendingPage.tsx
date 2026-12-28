@@ -1,5 +1,8 @@
 import styled from "@emotion/styled";
 import { IconHeader } from "../../../common/components/header/IconHeader";
+import { Header } from "../../../common/components/header/IconHeader.styles";
+import extensionMascot from "../assets/extension-mascot.svg";
+import extensionLogo from "../assets/extension-logo.svg";
 import ButtonBar from "../../../common/components/buttons/ButtonBar";
 import { theme } from "../../../common/styles/theme";
 import bubble from "../assets/request-bubble.svg";
@@ -7,6 +10,10 @@ import mascot from "../assets/request-mascot.svg";
 import { LockerLayout } from "../components/LockerLayout";
 import type { VerificationMethod } from "../../rent/submit/hooks/useRentalVerification";
 import type { LockerRentalStatus } from "../../rental-home/api/locker.types";
+
+const ExtensionHeader = styled(Header)`
+  padding: 19px 20px;
+`;
 
 const Scene = styled.section`
   position: relative;
@@ -72,23 +79,31 @@ export const LockerRequestPendingPage = ({
   onHome,
   status = "REQUESTED",
   verificationMethod = "phone",
+  extension = false,
   approvalUnavailableMessage,
 }: {
   onApprove?: () => void;
   onHome?: () => void;
   status?: LockerRentalStatus;
   verificationMethod?: VerificationMethod;
+  extension?: boolean;
   approvalUnavailableMessage?: string;
 }) => (
   <LockerLayout scrollable>
-    <IconHeader />
+    {extension ? (
+      <ExtensionHeader>
+        <img src={extensionLogo} alt="RETRIVR" />
+      </ExtensionHeader>
+    ) : (
+      <IconHeader />
+    )}
     <Scene aria-labelledby="locker-request-pending">
       <h1 id="locker-request-pending">
         {
           {
-            REQUESTED: "대여 요청 중",
-            APPROVED: "대여 승인 완료",
-            REJECTED: "대여 요청 거절",
+            REQUESTED: extension ? "대여 연장 요청 중" : "대여 요청 중",
+            APPROVED: extension ? "대여 연장 승인 완료" : "대여 승인 완료",
+            REJECTED: extension ? "대여 연장 요청 거절" : "대여 요청 거절",
             RETURNED: "반납 완료",
           }[status]
         }
@@ -104,13 +119,15 @@ export const LockerRequestPendingPage = ({
             </>
           ) : status === "APPROVED" ? (
             <>
-              대여가 승인되었어요
+              {extension ? "연장이 승인되었어요" : "대여가 승인되었어요"}
               <br />
               사물함을 이용해주세요
             </>
           ) : status === "REJECTED" ? (
             <>
-              대여가 승인되지 않았어요
+              {extension
+                ? "연장이 승인되지 않았어요"
+                : "대여가 승인되지 않았어요"}
               <br />
               관리자에게 문의해주세요
             </>
@@ -124,20 +141,20 @@ export const LockerRequestPendingPage = ({
         </p>
       </Bubble>
       <Mascot>
-        <img src={mascot} alt="" />
+        <img src={extension ? extensionMascot : mascot} alt="" />
       </Mascot>
     </Scene>
     <Instructions>
-      {status === "REQUESTED" && !approvalUnavailableMessage && (
-        <p>
-          현장 이용 중이라면 홈으로 돌아가지 말고,
-          <br />
-          관리자에게 화면을 보여주세요
-        </p>
-      )}
-      {status === "REQUESTED" && !onApprove && approvalUnavailableMessage && (
-        <p role="status">{approvalUnavailableMessage}</p>
-      )}
+      {status === "REQUESTED" &&
+        (approvalUnavailableMessage ? (
+          <p role="status">{approvalUnavailableMessage}</p>
+        ) : (
+          <p>
+            현장 이용 중이라면 홈으로 돌아가지 말고,
+            <br />
+            관리자에게 화면을 보여주세요
+          </p>
+        ))}
       <ButtonBar
         label={
           status === "REQUESTED" && !approvalUnavailableMessage

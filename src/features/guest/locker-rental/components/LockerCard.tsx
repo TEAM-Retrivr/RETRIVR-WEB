@@ -1,4 +1,5 @@
 import type { Locker } from "../types";
+import { lockerAction } from "../../rental-home/model/locker.extension";
 import { LockerButton, LockerNumber, LockerStatus } from "./LockerHome.styles";
 
 const statusLabel = {
@@ -30,11 +31,11 @@ export const LockerCard = ({
     $columnSpan={positioned ? locker.columnSpan : undefined}
     aria-pressed={selected}
     aria-label={`${locker.number}번 사물함, ${statusLabel[locker.status]}`}
-    disabled={locker.status !== "available"}
+    disabled={!lockerAction(locker)}
     onClick={onSelect}
   >
     <LockerNumber>{locker.number}</LockerNumber>
-    <LockerStatus $available={locker.status === "available"}>
+    <LockerStatus $available={locker.status === "available" || selected}>
       {statusLabel[locker.status]}
     </LockerStatus>
   </LockerButton>

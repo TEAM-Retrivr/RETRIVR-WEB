@@ -8,6 +8,7 @@ export type Locker = {
   id: string;
   number: string;
   status: "available" | "rented" | "unavailable" | "pending" | "disabled";
+  extensionAvailable?: boolean;
   row: number;
   column: number;
   rowSpan?: number;

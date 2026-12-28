@@ -12,6 +12,7 @@ type TitleHeaderProps = {
   placeName?: string;
   pageName?: string;
   onClick?: () => void;
+  backIcon?: string;
 };
 
 export const TitleHeader = ({
@@ -19,11 +20,12 @@ export const TitleHeader = ({
   placeName,
   pageName,
   onClick,
+  backIcon = LeftChevronIcon,
 }: TitleHeaderProps) => {
   return (
     <HeaderWrapper className={className}>
       <IconSlot type="button" aria-label="뒤로 가기" onClick={onClick}>
-        <Icon src={LeftChevronIcon} alt="" />
+        <Icon src={backIcon} alt="" />
       </IconSlot>
       <InformationSection>
         {pageName ? (

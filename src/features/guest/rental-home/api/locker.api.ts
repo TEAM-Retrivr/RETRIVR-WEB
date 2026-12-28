@@ -18,8 +18,15 @@ const lockerIdPath = (id: string) => {
   if (!isLockerId(id)) throw new Error("사물함 식별자가 올바르지 않습니다.");
   return encodeURIComponent(id);
 };
+export const isLockerPublicId = (id: unknown): id is string =>
+  typeof id === "string" &&
+  Boolean(id.trim()) &&
+  id === id.trim() &&
+  id !== "." &&
+  id !== "..";
+
 const publicIdPath = (id: string) => {
-  if (!id.trim() || id !== id.trim() || id === "." || id === "..")
+  if (!isLockerPublicId(id))
     throw new Error("대여 요청 식별자가 올바르지 않습니다.");
   return encodeURIComponent(id);
 };
