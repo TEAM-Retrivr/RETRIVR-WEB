@@ -9,10 +9,7 @@ export type LockerManagerApproval = {
   organizationId?: number;
 };
 
-export const completeLockerApproval = async (
-  publicId: string,
-  input: LockerManagerApproval,
-) => {
+export const getLockerApprovalBody = async (input: LockerManagerApproval) => {
   const session = await loginLockerManager({
     email: input.email.trim(),
     password: input.password,
@@ -25,8 +22,13 @@ export const completeLockerApproval = async (
   );
   // 로그인 accessToken은 관리자 코드 검증의 Bearer 헤더에만 사용한다.
   // 공개 승인 본문에는 별도로 발급된 관리자 코드 검증 rawToken을 전달한다.
-  return approveLockerRental(publicId, {
+  return {
     adminNameToApprove: input.managerName.trim(),
     adminCodeVerificationToken: codeToken,
-  });
+  };
 };
+
+export const completeLockerApproval = async (
+  publicId: string,
+  input: LockerManagerApproval,
+) => approveLockerRental(publicId, await getLockerApprovalBody(input));

@@ -6,6 +6,7 @@ import { useLockerLayout, useLockerZones } from "../hooks/useLockerQueries";
 import { mapLockerLayout, mapLockerZone } from "../model/locker.mappers";
 import {
   getSelectedLockerId,
+  lockerExtensionPath,
   rentalHomePath,
   rentalSubmitPath,
 } from "../routes";
@@ -84,6 +85,14 @@ export const LockerRentalHomeRoute = () => {
           replace: true,
           state: navigationState,
         });
+      }}
+      onExtend={({ zone, locker }) => {
+        const next = new URLSearchParams(params);
+        next.set("zone", zone.id);
+        next.set("lockerId", locker.id);
+        next.delete("publicId");
+        next.delete("extensionId");
+        navigate(lockerExtensionPath(next), { state: navigationState });
       }}
       onRequest={({ zone, locker }) => {
         const next = new URLSearchParams(params);
