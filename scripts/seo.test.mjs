@@ -93,6 +93,7 @@ test("Vercel preserves both API proxies and separates public pages from private 
   assert.deepEqual(vercel.rewrites.slice(2), [
     { source: "/", destination: "/index.html" },
     { source: "/guide", destination: "/guide.html" },
+    { source: "/guide/", destination: "/guide.html" },
     { source: "/(.*)", destination: "/app.html" },
   ]);
 });
@@ -114,4 +115,11 @@ test("Vercel non-production hosts get noindex without blocking production", () =
     "www.retrivr.kr.evil.com",
   ])
     assert.ok(!allowed.test(host));
+});
+
+test("public HTML aliases redirect to their canonical paths", () => {
+  assert.deepEqual(vercel.redirects, [
+    { source: "/guide.html", destination: "/guide", permanent: true },
+    { source: "/index.html", destination: "/", permanent: true },
+  ]);
 });

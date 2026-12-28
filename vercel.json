@@ -23,6 +23,10 @@
       "destination": "/guide.html"
     },
     {
+      "source": "/guide/",
+      "destination": "/guide.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/app.html"
     }
@@ -42,6 +46,18 @@
           "value": "noindex, nofollow"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/guide.html",
+      "destination": "/guide",
+      "permanent": true
+    },
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
     }
   ]
 }
