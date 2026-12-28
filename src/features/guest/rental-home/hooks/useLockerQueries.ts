@@ -55,6 +55,7 @@ export const useLockerRentalStatus = (publicId: string, processed = false) =>
 export const useCreateLockerRental = () => {
   const client = useQueryClient();
   return useMutation({
+    gcTime: 0,
     mutationFn: ({
       lockerId,
       body,

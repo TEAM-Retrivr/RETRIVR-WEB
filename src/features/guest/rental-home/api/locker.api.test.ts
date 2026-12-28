@@ -18,6 +18,10 @@ import type {
   LockerRentalResponse,
 } from "./locker.types";
 import { mapLockerLayout } from "../model/locker.mappers";
+import {
+  isRentalFormInPlace,
+  matchesLockerRequestContext,
+} from "../model/locker.selection";
 import { lockerRequestBody } from "../model/locker.request";
 
 const zoneId = "10000000-0000-0000-0000-000000000001";
@@ -223,6 +227,7 @@ test("현장 승인은 로그인 JWT와 코드 검증 토큰을 구분해서 순
       };
     if (request.url?.endsWith("admin-code/verification"))
       return { rawToken: "verified-admin-code-token" };
+    if (request.method === "get") return created;
     return {
       id: rentalId,
       status: "APPROVED",
@@ -237,8 +242,8 @@ test("현장 승인은 로그인 JWT와 코드 검증 토큰을 구분해서 순
     organizationId: 42,
   });
   assert.equal(result.status, "APPROVED");
-  assert.equal(calls.length, 3);
-  assert.equal(calls[0].withCredentials, true);
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every((call) => call.withCredentials === false));
   assert.deepEqual(JSON.parse(calls[0].data), {
     email: "manager@example.com",
     password: "test-only-password",
@@ -249,9 +254,9 @@ test("현장 승인은 로그인 JWT와 코드 검증 토큰을 구분해서 순
     adminCode: "123456",
     purpose: "IMMEDIATE_APPROVAL",
   });
-  assert.equal(calls[2].url, "/api/public/v1/locker-rentals/public-id/approve");
-  assert.equal(calls[2].headers.get("Authorization"), undefined);
-  assert.deepEqual(JSON.parse(calls[2].data), {
+  assert.equal(calls[3].url, "/api/public/v1/locker-rentals/public-id/approve");
+  assert.equal(calls[3].headers.get("Authorization"), undefined);
+  assert.deepEqual(JSON.parse(calls[3].data), {
     adminNameToApprove: "담당자",
     adminCodeVerificationToken: "verified-admin-code-token",
   });
@@ -281,6 +286,16 @@ test("다른 대여지 관리자 또는 코드 검증 실패 시 승인 요청�
     /불일치/,
   );
   assert.equal(calls.length, 2);
+  mock(() => {
+    throw new Error("호출 금지");
+  });
+  await assert.rejects(
+    completeLockerApproval(created.publicId, {
+      ...input,
+      organizationId: undefined,
+    }),
+  );
+  assert.equal(calls.length, 0);
 });
 
 test("0부터 시작하는 배치 좌표와 병합된 사물함/서버 수량을 보존한다", () => {
@@ -306,4 +321,107 @@ test("0부터 시작하는 배치 좌표와 병합된 사물함/서버 수량을
     { row: 1, column: 3, rowSpan: 2, columnSpan: 1 },
   );
   assert.equal(mapped.lockers[1].status, "pending");
+});
+
+test("경로 정규화가 가능한 공개 ID는 조회하지 않는다", async () => {
+  mock(() => {
+    throw new Error("호출 금지");
+  });
+  for (const id of [".", "..", " public-id", "public-id "]) {
+    await assert.rejects(getLockerRentalStatus(id), /식별자/);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("서버 상태가 이미 승인됐거나 다른 요청이면 다시 승인하지 않는다", async () => {
+  const input = {
+    email: "manager@example.com",
+    password: "test-only",
+    managerName: "담당자",
+    adminCode: "123456",
+    organizationId: 42,
+  };
+  mock((request) => {
+    if (request.url?.endsWith("auth/login"))
+      return { organizationId: 42, accessToken: "jwt", email: input.email };
+    if (request.url?.endsWith("admin-code/verification"))
+      return { rawToken: "code" };
+    return { ...created, status: "APPROVED" };
+  });
+  await assert.rejects(
+    completeLockerApproval(created.publicId, input),
+    /현재 승인/,
+  );
+  assert.equal(calls.length, 3);
+  assert.ok(!calls.some((call) => call.url?.endsWith("/approve")));
+});
+
+test("배포 환경의 실패 차단은 모의 adapter 실행 전 적용된다", async () => {
+  mock(() => {
+    throw new Error("호출 금지");
+  });
+  Object.defineProperty(globalThis, "window", {
+    value: { location: { href: "https://retrivr.kr/renewal" } },
+    configurable: true,
+  });
+  try {
+    await assert.rejects(
+      sendLockerPhoneCode({ phoneNumber: "01000000000", purpose: "BORROW" }),
+      /로컬 모의 환경/,
+    );
+    assert.equal(calls.length, 0);
+  } finally {
+    Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("기관·구역·사물함의 소속과 직접 신청한 요청의 식별자를 확인한다", () => {
+  const layout = { zone, lockers: [locker] };
+  assert.equal(
+    isRentalFormInPlace("대여지", zoneId, lockerId, [zone], form, layout),
+    true,
+  );
+  assert.equal(
+    isRentalFormInPlace("다른 대여지", zoneId, lockerId, [zone], form, layout),
+    false,
+  );
+  assert.equal(
+    isRentalFormInPlace(
+      "대여지",
+      "forged-zone",
+      lockerId,
+      [zone],
+      form,
+      layout,
+    ),
+    false,
+  );
+  assert.equal(
+    isRentalFormInPlace("대여지", zoneId, lockerId, [], form, layout),
+    false,
+  );
+  assert.equal(
+    isRentalFormInPlace("대여지", zoneId, lockerId, [zone], form, {
+      zone,
+      lockers: [{ ...locker, parentId: "parent" }],
+    }),
+    false,
+  );
+  const context = {
+    publicId: created.publicId,
+    rentalId,
+    organizationId: 42,
+    zoneId,
+    lockerId,
+  };
+  assert.equal(matchesLockerRequestContext(context, context), true);
+  assert.equal(matchesLockerRequestContext(undefined, context), false);
+  assert.equal(
+    matchesLockerRequestContext({ ...context, organizationId: 43 }, context),
+    false,
+  );
+  assert.equal(
+    matchesLockerRequestContext({ ...context, rentalId: "forged" }, context),
+    false,
+  );
 });

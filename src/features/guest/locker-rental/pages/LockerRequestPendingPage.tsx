@@ -72,11 +72,13 @@ export const LockerRequestPendingPage = ({
   onHome,
   status = "REQUESTED",
   verificationMethod = "phone",
+  approvalUnavailableMessage,
 }: {
   onApprove?: () => void;
   onHome?: () => void;
   status?: LockerRentalStatus;
   verificationMethod?: VerificationMethod;
+  approvalUnavailableMessage?: string;
 }) => (
   <LockerLayout scrollable>
     <IconHeader />
@@ -126,19 +128,32 @@ export const LockerRequestPendingPage = ({
       </Mascot>
     </Scene>
     <Instructions>
-      {status === "REQUESTED" && (
+      {status === "REQUESTED" && !approvalUnavailableMessage && (
         <p>
           현장 이용 중이라면 홈으로 돌아가지 말고,
           <br />
           관리자에게 화면을 보여주세요
         </p>
       )}
+      {status === "REQUESTED" && !onApprove && approvalUnavailableMessage && (
+        <p role="status">{approvalUnavailableMessage}</p>
+      )}
       <ButtonBar
         label={
-          status === "REQUESTED" ? "현장 승인 (관리자 전용)" : "대여 홈으로"
+          status === "REQUESTED" && !approvalUnavailableMessage
+            ? "현장 승인 (관리자 전용)"
+            : "대여 홈으로"
         }
-        disabled={status === "REQUESTED" ? !onApprove : !onHome}
-        onClick={status === "REQUESTED" ? onApprove : onHome}
+        disabled={
+          status === "REQUESTED" && !approvalUnavailableMessage
+            ? !onApprove
+            : !onHome
+        }
+        onClick={
+          status === "REQUESTED" && !approvalUnavailableMessage
+            ? onApprove
+            : onHome
+        }
       />
     </Instructions>
   </LockerLayout>

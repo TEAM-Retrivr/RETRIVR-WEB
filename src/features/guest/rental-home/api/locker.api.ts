@@ -19,7 +19,8 @@ const lockerIdPath = (id: string) => {
   return encodeURIComponent(id);
 };
 const publicIdPath = (id: string) => {
-  if (!id.trim()) throw new Error("대여 요청 식별자가 없습니다.");
+  if (!id.trim() || id !== id.trim() || id === "." || id === "..")
+    throw new Error("대여 요청 식별자가 올바르지 않습니다.");
   return encodeURIComponent(id);
 };
 const validRentalResponse = (data: LockerRentalResponse) =>
@@ -66,7 +67,11 @@ export const getLockerRentalForm = async (
     `/api/public/v1/lockers/${lockerIdPath(lockerId)}/rental-form`,
     { signal },
   );
-  if (data.locker?.lockerId?.toLowerCase() !== lockerId.toLowerCase())
+  if (
+    data.locker?.lockerId?.toLowerCase() !== lockerId.toLowerCase() ||
+    !isLockerId(data.zone?.zoneId) ||
+    typeof data.organizationName !== "string"
+  )
     throw new Error(
       "선택한 사물함과 신청 정보가 일치하지 않습니다. 목록에서 다시 선택해주세요.",
     );
@@ -112,11 +117,15 @@ export const approveLockerRental = async (
   publicId: string,
   body: LockerApprovalRequest,
 ) => {
+  // 승인하려는 요청이 아직 같은 공개 ID의 대기 상태인지 다시 확인한다.
+  const current = await getLockerRentalStatus(publicId);
+  if (current.status !== "REQUESTED")
+    throw new Error("현재 승인할 수 없는 대여 요청입니다.");
   const { data } = await rentalHomeClient.post<LockerActionResponse>(
     `/api/public/v1/locker-rentals/${publicIdPath(publicId)}/approve`,
     body,
   );
-  if (data.status !== "APPROVED")
+  if (data.status !== "APPROVED" || data.id !== current.rentalId)
     throw new Error("대여 승인 결과를 확인할 수 없습니다.");
   return data;
 };

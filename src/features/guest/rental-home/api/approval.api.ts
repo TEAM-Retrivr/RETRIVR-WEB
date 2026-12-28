@@ -13,11 +13,17 @@ export const completeLockerApproval = async (
   publicId: string,
   input: LockerManagerApproval,
 ) => {
+  if (
+    !Number.isSafeInteger(input.organizationId) ||
+    !input.organizationId ||
+    input.organizationId <= 0
+  )
+    throw new Error("대여지를 확인한 뒤 다시 시도해주세요.");
   const session = await loginLockerManager({
     email: input.email.trim(),
     password: input.password,
   });
-  if (input.organizationId && session.organizationId !== input.organizationId)
+  if (session.organizationId !== input.organizationId)
     throw new Error("이 대여지의 관리자 계정으로 로그인해주세요.");
   const codeToken = await verifyLockerManagerCode(
     input.adminCode,

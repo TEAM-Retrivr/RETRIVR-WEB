@@ -7,7 +7,7 @@ type ChipProps = {
   onClick?: () => void;
 };
 
-const Chip = ({ title, count, onClick }: ChipProps) => {
+const Chip = ({ title, count }: ChipProps) => {
   const navigate = useNavigate();
   return (
     <ChipButton onClick={() => navigate("")}>

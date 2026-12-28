@@ -37,7 +37,6 @@ export const loginLockerManager = async (body: RenewalManagerLogin) => {
   const { data } = await rentalHomeClient.post<RenewalManagerSession>(
     "/api/admin/v1/auth/login",
     body,
-    { withCredentials: true },
   );
   if (
     !data.accessToken?.trim() ||

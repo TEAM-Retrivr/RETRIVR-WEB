@@ -9,6 +9,11 @@ import {
   useLockerRentalStatus,
 } from "../hooks/useLockerQueries";
 import { rentalHomePath } from "../routes";
+import {
+  canUseLockerMockWrites,
+  LOCKER_MOCK_WRITE_DISABLED_MESSAGE,
+} from "../api/client";
+import { matchesLockerRequestContext } from "../model/locker.selection";
 import type { LockerRentalStatus } from "../api/locker.types";
 import { useRentalPlace } from "../model/rental-place.context";
 
@@ -24,9 +29,11 @@ export const LockerRentalStatusRoute = ({ publicId }: { publicId: string }) => {
     const next = new URLSearchParams(params);
     next.delete("publicId");
     next.delete("lockerId");
+    const nextState = { ...navigationState };
+    delete nextState.lockerRequest;
     navigate(rentalHomePath(next, "locker"), {
       replace: true,
-      state: navigationState,
+      state: nextState,
     });
   };
   if (status.isPending)
@@ -48,27 +55,45 @@ export const LockerRentalStatusRoute = ({ publicId }: { publicId: string }) => {
       />
     );
   const current = processed ?? status.data?.status ?? "REQUESTED";
+  const canWrite = canUseLockerMockWrites();
+  const sameRequest =
+    status.data &&
+    matchesLockerRequestContext(navigationState.lockerRequest, {
+      publicId,
+      rentalId: status.data.rentalId,
+      organizationId: place.id,
+      zoneId: params.get("zone") ?? "",
+      lockerId: params.get("lockerId") ?? "",
+    });
+  const canApprove = canWrite && Boolean(sameRequest);
+  const approvalDisabledReason = !canWrite
+    ? LOCKER_MOCK_WRITE_DISABLED_MESSAGE
+    : !sameRequest
+      ? "현장 승인은 이 화면에서 직접 신청한 대여 요청만 이용할 수 있습니다."
+      : undefined;
   return (
     <>
       <LockerRequestPendingPage
         status={current}
         onHome={onHome}
-        onApprove={() => setOpen(true)}
+        onApprove={canApprove ? () => setOpen(true) : undefined}
+        approvalUnavailableMessage={approvalDisabledReason}
       />
-      {open && current === "REQUESTED" && (
+      {open && canApprove && current === "REQUESTED" && (
         <LockerManagerApprovalDialog
           onClose={() => {
             if (!approval.isPending) setOpen(false);
           }}
           onSubmit={async (input) => {
+            if (!canUseLockerMockWrites() || !sameRequest)
+              throw new Error(
+                approvalDisabledReason ?? "승인할 대여 요청을 확인해주세요.",
+              );
             const organizationId = place.id;
             try {
               const result = await approval.mutateAsync({
                 ...input,
-                organizationId:
-                  Number.isSafeInteger(organizationId) && organizationId > 0
-                    ? organizationId
-                    : undefined,
+                organizationId,
               });
               setProcessed(result.status);
               setOpen(false);
