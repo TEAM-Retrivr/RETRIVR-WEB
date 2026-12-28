@@ -1,4 +1,5 @@
 import type {
+  BorrowerInformationResponse,
   ItemDetailResponse,
   ItemResponse,
 } from "../../../../../api/client/client.type";
@@ -22,6 +23,80 @@ export const EMPTY_CART: CartEntry[] = [];
 
 export const cartEntryKey = (itemId: number, unitId?: number) =>
   `${itemId}:${unitId ?? "non-unit"}`;
+
+export const getExistingCartEntryKey = (
+  entries: readonly CartEntry[],
+  itemId: number,
+  unitId?: number,
+) => {
+  const key = cartEntryKey(itemId, unitId);
+  return entries.some((entry) => entry.key === key) ? key : undefined;
+};
+
+// A successful HTTP response is insufficient if it identifies a different item.
+export const isConfirmedRentalResponse = (
+  response:
+    | (Pick<BorrowerInformationResponse, "rentalId" | "itemId"> & {
+        itemUnitId?: number | null;
+      })
+    | null
+    | undefined,
+  itemId: number,
+  unitId?: number,
+) =>
+  !!response &&
+  Number.isSafeInteger(response.rentalId) &&
+  response.rentalId > 0 &&
+  response.itemId === itemId &&
+  (response.itemUnitId ?? undefined) === unitId;
+
+export const confirmedCartRemovalKey = (
+  response: Parameters<typeof isConfirmedRentalResponse>[0],
+  organizationId: number,
+  itemId: number,
+  unitId: number | undefined,
+  routeKey: string | undefined,
+) =>
+  Number.isSafeInteger(organizationId) &&
+  organizationId > 0 &&
+  isConfirmedRentalResponse(response, itemId, unitId) &&
+  routeKey === cartEntryKey(itemId, unitId)
+    ? routeKey
+    : undefined;
+
+export const hasAvailableSelectedUnit = (
+  detail: ItemDetailResponse | undefined,
+  unitId: number,
+) =>
+  detail?.itemManagementType !== "UNIT" ||
+  Boolean(
+    detail.itemUnits?.some(
+      (unit) => unit.itemUnitId === unitId && isUnitAvailable(unit),
+    ),
+  );
+
+// A component instance owns only one request. Its layout cleanup invalidates
+// pending work synchronously before a new organization/location instance mounts.
+export const createCartRequestGuard = () => {
+  let generation = 0;
+  let active: number | null = null;
+  return {
+    begin: () => {
+      if (active !== null) return null;
+      active = ++generation;
+      return active;
+    },
+    isCurrent: (request: number) => active === request,
+    finish: (request: number) => {
+      if (active !== request) return false;
+      active = null;
+      return true;
+    },
+    invalidate: () => {
+      active = null;
+    },
+  };
+};
 
 export const createCartEntry = (
   item: RentalItem,

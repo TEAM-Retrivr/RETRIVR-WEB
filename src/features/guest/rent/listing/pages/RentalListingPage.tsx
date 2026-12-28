@@ -24,6 +24,7 @@ import {
   createCartEntry,
   EMPTY_CART,
   getCartTypeCount,
+  getExistingCartEntryKey,
 } from "../../cart/model/cart";
 import { useRentalCart } from "../../cart/model/useRentalCart";
 import {
@@ -120,6 +121,11 @@ const RentalListingPage = () => {
         borrowerRequirements: detail?.borrowerRequirements ?? [],
         rentalItem: item,
         itemUnitLabel: unit?.label,
+        cartEntryKey: getExistingCartEntryKey(
+          cart,
+          item.itemId,
+          unit?.itemUnitId,
+        ),
       },
     });
   };

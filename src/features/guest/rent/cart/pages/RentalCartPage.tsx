@@ -1,5 +1,5 @@
 import { isAxiosError } from "axios";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   requestItemDetail,
@@ -13,6 +13,7 @@ import {
   type RentalListingState,
 } from "../../listing/types";
 import {
+  createCartRequestGuard,
   EMPTY_CART,
   getCartTypeCount,
   prepareCartRental,
@@ -35,12 +36,28 @@ import {
 } from "./RentalCartPage.styles";
 
 const RentalCartPage = () => {
-  const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as
     | (RentalListingState & { returnPath?: string })
     | null;
   const organizationId = getOrganizationId(state);
+  return (
+    <ScopedRentalCartPage
+      key={`${organizationId}:${location.key}`}
+      organizationId={organizationId}
+      state={state}
+    />
+  );
+};
+
+const ScopedRentalCartPage = ({
+  organizationId,
+  state,
+}: {
+  organizationId: number;
+  state: (RentalListingState & { returnPath?: string }) | null;
+}) => {
+  const navigate = useNavigate();
   const entries = useRentalCart(
     ({ carts }) => carts[organizationId] ?? EMPTY_CART,
   );
@@ -49,14 +66,8 @@ const RentalCartPage = () => {
   const [error, setError] = useState<{ key: string; message: string } | null>(
     null,
   );
-  const busy = useRef(false);
-  const activeRequest = useRef(0);
-  useEffect(() => {
-    return () => {
-      activeRequest.current += 1;
-      busy.current = false;
-    };
-  }, [organizationId]);
+  const requestGuard = useRef(createCartRequestGuard()).current;
+  useLayoutEffect(() => () => requestGuard.invalidate(), [requestGuard]);
 
   const returnPath = state?.returnPath;
   const back = () =>
@@ -69,9 +80,9 @@ const RentalCartPage = () => {
         )
       : navigate("/renewal/place-search");
   const rent = async (entry: CartEntry) => {
-    if (!organizationId || busy.current) return;
-    busy.current = true;
-    const request = ++activeRequest.current;
+    if (!organizationId) return;
+    const request = requestGuard.begin();
+    if (request === null) return;
     setPending(entry.key);
     setError(null);
     try {
@@ -80,7 +91,7 @@ const RentalCartPage = () => {
         organizationId,
         entry,
       );
-      if (activeRequest.current !== request) return;
+      if (!requestGuard.isCurrent(request)) return;
       navigate("/renewal/rental-submit", {
         state: {
           itemId: item.itemId,
@@ -95,7 +106,7 @@ const RentalCartPage = () => {
         },
       });
     } catch (cause) {
-      if (activeRequest.current !== request) return;
+      if (!requestGuard.isCurrent(request)) return;
       setError({
         key: entry.key,
         message:
@@ -104,10 +115,7 @@ const RentalCartPage = () => {
             : "물품 정보를 확인하지 못했습니다. 다시 시도해주세요.",
       });
     } finally {
-      if (activeRequest.current === request) {
-        busy.current = false;
-        setPending(null);
-      }
+      if (requestGuard.finish(request)) setPending(null);
     }
   };
 
