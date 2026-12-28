@@ -15,6 +15,43 @@ declare global {
 const GA_SCRIPT_ID = "ga4-script";
 const GA_MEASUREMENT_ID = import.meta.env.VITE_GA_ID;
 
+// Renewal URLs contain public rental identifiers. Never send renewal page URLs
+// to analytics, including enhanced measurements during history navigation.
+export const isRenewalPath = (pathname: string) =>
+  pathname.toLowerCase() === "/renewal" ||
+  pathname.toLowerCase().startsWith("/renewal/");
+
+const disableGAForRenewal = (disabled: boolean) => {
+  const flags = window as unknown as Record<string, unknown>;
+  flags[`ga-disable-${GA_MEASUREMENT_ID}`] = disabled;
+};
+let navigationGuardInstalled = false;
+const installRenewalNavigationGuard = () => {
+  if (navigationGuardInstalled) return;
+  navigationGuardInstalled = true;
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method];
+    window.history[method] = function (data, unused, url) {
+      if (url != null) {
+        const target = new URL(url, window.location.href);
+        if (
+          target.origin === window.location.origin &&
+          isRenewalPath(target.pathname)
+        )
+          disableGAForRenewal(true);
+      }
+      return original.call(this, data, unused, url);
+    };
+  }
+  window.addEventListener(
+    "popstate",
+    () => {
+      if (isRenewalPath(window.location.pathname)) disableGAForRenewal(true);
+    },
+    { capture: true },
+  );
+};
+
 const inMemoryAnalyticsConsent: Record<AnalyticsUserType, boolean> = {
   admin: false,
   client: false,
@@ -103,6 +140,12 @@ export const resolveAnalyticsUserType = (
 
 export const initializeGA4 = () => {
   if (!canUseGA()) return;
+  installRenewalNavigationGuard();
+  if (isRenewalPath(window.location.pathname)) {
+    disableGAForRenewal(true);
+    return;
+  }
+  disableGAForRenewal(false);
 
   inMemoryAnalyticsConsent.admin = hasAnalyticsConsent("admin");
   inMemoryAnalyticsConsent.client = hasAnalyticsConsent("client");
@@ -121,6 +164,8 @@ export const initializeGA4 = () => {
   window.gtag =
     window.gtag ||
     function gtag() {
+      // Preserve the standard gtag argument object.
+      // eslint-disable-next-line prefer-rest-params
       window.dataLayer.push(arguments);
     };
 
@@ -148,9 +193,15 @@ export const grantAnalyticsConsent = (userType: AnalyticsUserType) => {
 };
 
 export const trackPageView = (pagePath: string) => {
-  if (!canUseGA() || typeof window.gtag !== "function") return;
-
+  if (!canUseGA()) return;
   const pathname = pagePath.split("?")[0] ?? pagePath;
+  if (isRenewalPath(pathname) || isRenewalPath(window.location.pathname)) {
+    disableGAForRenewal(true);
+    return;
+  }
+  if (typeof window.gtag !== "function") initializeGA4();
+  if (typeof window.gtag !== "function") return;
+  disableGAForRenewal(false);
   const userType = resolveAnalyticsUserType(pathname);
   if (!userType || !hasAnalyticsConsent(userType)) return;
 
