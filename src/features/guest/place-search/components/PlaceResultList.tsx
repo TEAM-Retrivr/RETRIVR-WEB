@@ -1,4 +1,6 @@
 import placeIcon from "../assets/place-icon.svg";
+import type { PlaceResult } from "../hooks/placeSearchResults";
+export type { PlaceResult } from "../hooks/placeSearchResults";
 import {
   MatchText,
   ResultIcon,
@@ -6,11 +8,6 @@ import {
   ResultList,
   ResultName,
 } from "./PlaceResultList.styles";
-
-export type PlaceResult = {
-  name: string;
-  organizationId?: number;
-};
 
 type PlaceResultListProps = {
   places: PlaceResult[];
@@ -47,7 +44,11 @@ export const PlaceResultList = ({
   <ResultList>
     {places.map((place) => (
       <ResultItem
-        key={place.organizationId ?? place.name}
+        key={
+          place.organizationId != null
+            ? `organization-${place.organizationId}`
+            : `suggestion-${place.name}`
+        }
         type="button"
         searching={Boolean(keyword)}
         onClick={() => onSelect(place)}
