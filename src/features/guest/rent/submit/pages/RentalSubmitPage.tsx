@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { isAxiosError } from "axios";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { cartEntryKey } from "../../cart/model/cart";
+import { useRentalCart } from "../../cart/model/useRentalCart";
 import {
   useItemDetail,
   useSendRentalRequest,
@@ -17,8 +19,6 @@ import ContactVerificationField from "../components/form/ContactVerificationFiel
 import ButtonBar from "../../../../common/components/buttons/ButtonBar";
 import type { RentalVerificationCredentials } from "../hooks/useRentalVerification";
 import RentalConsentCard from "../components/cards/RentalConsentCard";
-import { cartEntryKey } from "../../cart/model/cart";
-import { useRentalCart } from "../../cart/model/useRentalCart";
 import {
   Padding,
   Border,
