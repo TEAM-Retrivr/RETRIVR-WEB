@@ -1,0 +1,15 @@
+{
+  "origin": "https://www.retrivr.kr",
+  "siteName": "Retrivr 리트리버",
+  "imagePath": "/seo/retrivr-og.png",
+  "pages": {
+    "/": {
+      "title": "리트리버(Retrivr) | 물품 대여·반납 관리 서비스",
+      "description": "리트리버는 학생 단체와 소규모 조직의 물품 대여, 반납 및 대여 장부 관리를 돕는 서비스입니다. 대여 기관을 검색하고 물품 대여를 신청하세요."
+    },
+    "/guide": {
+      "title": "리트리버(Retrivr) 이용 안내 | 대여·반납 관리",
+      "description": "리트리버의 물품 대여 신청, 관리자 대여 장부 관리 및 반납 기능과 이용 방법을 확인하세요."
+    }
+  }
+}

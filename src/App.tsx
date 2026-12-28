@@ -40,6 +40,7 @@ import RentalInformationSubmitPage from "./pages/client/RentalInformationSubmitP
 import RenterSearchPage from "./pages/client/RenterSearchPage";
 import RentalConfirmationPage from "./pages/client/RentalConfirmationPage";
 import { hasTermsConsent, trackPageView } from "./lib/analytics";
+import { updatePageSeo } from "./lib/seo";
 
 import AdminAuthGate from "./components/AdminAuthGate";
 import { hasValidAdminSession } from "./utils/adminSession";
@@ -50,6 +51,7 @@ const RouteChangeTracker = () => {
   const location = useLocation();
 
   useEffect(() => {
+    updatePageSeo(location.pathname);
     trackPageView(`${location.pathname}${location.search}`);
   }, [location.pathname, location.search]);
 
