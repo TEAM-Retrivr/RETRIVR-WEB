@@ -6,7 +6,6 @@ import {
 } from "../types/paymentMethod";
 
 const ISSUE_NAME = "Retrivr 정기결제 수단 등록";
-const OPTION_STORAGE_KEY = "retrivr.portone.paymentMethodOption";
 const BILLING_KEY_SAVE_STORAGE_KEY = "retrivr.portone.billingKeySave";
 const PORTONE_OVERLAY_ID = "imp-iframe-wrapper";
 
@@ -36,32 +35,11 @@ export type PortoneIssueResult =
   | { ok: true; billingKey: string; provider: AdminPaymentMethodProvider }
   | {
       ok: false;
-      reason: "cancelled" | "failed" | "not_configured";
+      reason: "cancelled" | "redirected" | "failed" | "not_configured";
       message: string;
     };
 
 const readEnv = (key: keyof ImportMetaEnv) => import.meta.env[key]?.trim() ?? "";
-
-export const getPortoneProvider = (option: PaymentMethodRegisterOption) =>
-  METHOD_CONFIG[option].provider;
-
-export const savePortoneRegisterOption = (
-  option: PaymentMethodRegisterOption,
-) => {
-  sessionStorage.setItem(OPTION_STORAGE_KEY, option);
-};
-
-export const readPortoneRegisterOption = () => {
-  const stored = sessionStorage.getItem(OPTION_STORAGE_KEY);
-  if (stored === "kakao" || stored === "card") {
-    return stored;
-  }
-  return null;
-};
-
-export const clearPortoneRegisterOption = () => {
-  sessionStorage.removeItem(OPTION_STORAGE_KEY);
-};
 
 type BillingKeySaveState = {
   billingKey: string;
@@ -189,8 +167,6 @@ export const issuePortoneBillingKey = async ({
     };
   }
 
-  savePortoneRegisterOption(option);
-
   const customerPayload = {
     ...(customer?.customerId ? { customerId: customer.customerId } : {}),
     ...(customer?.fullName ? { fullName: customer.fullName } : {}),
@@ -225,8 +201,8 @@ export const issuePortoneBillingKey = async ({
   if (!response) {
     return {
       ok: false,
-      reason: "cancelled",
-      message: "결제수단 등록이 취소되었습니다.",
+      reason: useMobileRedirect ? "redirected" : "cancelled",
+      message: "결제수단 등록이 완료되지 않았습니다.",
     };
   }
 
