@@ -9,9 +9,9 @@ const LandingPage = () => {
 
   return (
     <Layout>
-      {/* 기존 첫 화면의 로고·버튼 위치를 유지하도록 푸터 높이만큼 여백을 남긴다. */}
-      <div className="flex min-h-full shrink-0 flex-col pb-[7.0625rem]">
-        <div className="mt-58 flex flex-1 flex-col items-center justify-center gap-4">
+      {/* 사업자 정보가 추가되기 전의 첫 화면 레이아웃과 하단 여백을 유지 */}
+      <div className="flex min-h-full shrink-0 flex-col">
+        <div className="mt-58 mb-auto flex flex-col items-center justify-center gap-4">
           {/* 아이콘, 로고 영역 */}
           <div className="w-full max-w-[146px] max-h-[164px]">
             <img src="/icons/symbol.svg" alt="리트리버 캐릭터 로고" />
@@ -28,7 +28,7 @@ const LandingPage = () => {
           </p>
         </div>
         {/* 버튼 영역 - 대여하기, 관리자로 로그인 */}
-        <div className="flex w-full flex-col items-center gap-2 mb-6">
+        <div className="flex w-full flex-col items-center gap-2 mt-auto mb-12">
           <Button
             variant="primary"
             size="lg"
