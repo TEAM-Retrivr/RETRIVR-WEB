@@ -44,7 +44,7 @@ const LandingPage = () => {
         </div>
       </div>
       {/* 스크롤 영역 안의 사업자 정보: 첫 화면보다 아래에 배치 */}
-      <p className="w-full shrink-0 px-4 pb-12 text-center text-10px font-normal leading-[1.3] text-neutral-gray-3 whitespace-pre">
+      <div data-nosnippet="" className="w-full shrink-0 px-4 pb-12 text-center text-10px font-normal leading-[1.3] text-neutral-gray-3 whitespace-pre">
         Retrivr  |  대표자: 박다솔  |  사업자등록번호: 870-64-00978
         {"\n"}
         <button
@@ -76,7 +76,7 @@ const LandingPage = () => {
         <span id="landing-business-info" hidden={!isBusinessInfoOpen}>
           {"\n주소: 경기도 파주시 후곡로 77\n전화: 010-2023-9593"}
         </span>
-      </p>
+      </div>
     </Layout>
   );
 };
