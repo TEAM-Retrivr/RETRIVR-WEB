@@ -19,7 +19,10 @@ const escape = (value) =>
 const renderPage = (pathname, page) => {
   const url = `${config.origin}${pathname}`;
   const image = `${config.origin}${config.imagePath}`;
-  return `<title>${escape(page.title)}</title>
+  const verification = pathname === "/"
+    ? '\n    <meta name="google-site-verification" content="jYMObE8bbHk6wgRAtMngxty185Ko1-SqunJjSNDGxlw" />'
+    : "";
+  return `<title>${escape(page.title)}</title>${verification}
     <meta name="description" content="${escape(page.description)}" />
     <link rel="canonical" href="${url}" />
     <meta property="og:type" content="website" />
