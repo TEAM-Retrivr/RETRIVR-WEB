@@ -123,3 +123,11 @@ test("public HTML aliases redirect to their canonical paths", () => {
     { source: "/index.html", destination: "/", permanent: true },
   ]);
 });
+
+test("Google Search Console verification is emitted only in the canonical homepage HTML", () => {
+  const home = read("dist/index.html");
+  assert.match(home, /<head>[\s\S]*<meta name="google-site-verification" content="[A-Za-z0-9_-]+" \/>[\s\S]*<\/head>/);
+  assert.equal((home.match(/name="google-site-verification"/g) ?? []).length, 1);
+  for (const file of ["guide.html", "app.html"])
+    assert.doesNotMatch(read(`dist/${file}`), /name="google-site-verification"/);
+});
