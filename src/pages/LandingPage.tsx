@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Layout } from "../components/Layout";
 import Button from "../components/Button";
 import { useNavigate } from "react-router-dom";
@@ -6,6 +7,7 @@ const footerUnderlineClass = "text-inherit underline";
 
 const LandingPage = () => {
   const navigate = useNavigate();
+  const [isBusinessInfoOpen, setIsBusinessInfoOpen] = useState(false);
 
   return (
     <Layout>
@@ -61,8 +63,19 @@ const LandingPage = () => {
           개인정보처리방침
         </button>
         {"  | E-mail: retrivr.service@gmail.com\n"}
-        {"Instagram: @retrivr_official  |  사업자 추가 정보\n"}
-        {"주소: 경기도 파주시 후곡로 77\n전화: 010-2023-9593"}
+        {"Instagram: @retrivr_official  |  "}
+        <button
+          type="button"
+          className={`${footerUnderlineClass} inline cursor-pointer bg-transparent p-0 font-[inherit] text-10px leading-[1.3]`}
+          aria-expanded={isBusinessInfoOpen}
+          aria-controls="landing-business-info"
+          onClick={() => setIsBusinessInfoOpen((open) => !open)}
+        >
+          사업자 추가 정보
+        </button>
+        <span id="landing-business-info" hidden={!isBusinessInfoOpen}>
+          {"\n주소: 경기도 파주시 후곡로 77\n전화: 010-2023-9593"}
+        </span>
       </p>
     </Layout>
   );
