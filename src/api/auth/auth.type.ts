@@ -21,6 +21,7 @@ export interface SendEmailCodeResponse {
   email: string; // 인증 코드를 받은 이메일
   purpose: EmailVerificationPurpose; // 인증 코드 발송 목적
   expiresInSeconds: number; // 인증 코드 유효시간
+  resendAvailableInSeconds?: number; // 재발송 가능까지 남은 시간(초)
 }
 
 // 2. 회원가입용 이메일 인증 코드 검증
