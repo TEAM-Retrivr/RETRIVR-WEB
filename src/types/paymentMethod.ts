@@ -97,22 +97,20 @@ const formatCardIssuer = (issuer: unknown): string => {
   return CARD_ISSUER_LABELS.get(value.toUpperCase()) ?? value;
 };
 
-// Swagger exposes maskedCardNumber. Never render an unexpected full PAN or
-// shift visible leading/middle digits into the last-four position.
-const maskPaymentCardNumber = (number: unknown): string | undefined => {
+// The API owns the masking format. Preserve valid masked values verbatim,
+// and hide an unexpected unmasked or excessively exposed card number.
+const getDisplayCardNumber = (number: unknown): string | undefined => {
   if (typeof number !== "string") return undefined;
   const compact = number.trim().replace(/[\s-]/g, "");
   if (!/^[0-9*xX•●]{1,19}$/.test(compact)) return undefined;
-  const normalized = compact.replace(/[xX•●]/g, "*");
-  if (!/[0-9]/.test(normalized)) return undefined;
 
-  const tail = normalized.slice(-4);
-  if (/[0-9]/.test(tail)) return `*****${tail}`;
+  const visibleDigits = compact.replace(/\D/g, "").length;
+  const hasMask = /[*xX•●]/.test(compact);
+  if (visibleDigits === 0 || visibleDigits > (hasMask ? 10 : 4)) {
+    return undefined;
+  }
 
-  // Some issuers provide only the leading digits and mask the entire tail.
-  // Keep those digits on the left rather than suggesting they are the suffix.
-  const prefix = normalized.slice(0, 4);
-  return /[0-9]/.test(prefix) ? `${prefix}*****` : undefined;
+  return number;
 };
 
 export const toPaymentMethodView = (
@@ -125,7 +123,7 @@ export const toPaymentMethodView = (
     id: item.paymentMethodId,
     name: issuer || (PAYMENT_PROVIDER_LABEL[provider] ?? item.provider),
     maskedNumber: isCard
-      ? maskPaymentCardNumber(item.maskedCardNumber)
+      ? getDisplayCardNumber(item.maskedCardNumber)
       : undefined,
     provider,
     isDefault: item.isDefault,
