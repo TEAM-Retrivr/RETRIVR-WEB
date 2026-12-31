@@ -1,6 +1,6 @@
 import type { PaymentMethod } from "../types/paymentMethod";
 
-// The view model intentionally contains only the safe, masked card suffix.
+// Use the API's masked card number without reformatting it.
 export const formatPaymentMethodDisplayLabel = (method: PaymentMethod) =>
   method.maskedNumber ? `${method.name} ${method.maskedNumber}` : method.name;
 
