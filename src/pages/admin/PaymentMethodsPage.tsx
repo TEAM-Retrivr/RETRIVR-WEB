@@ -19,7 +19,10 @@ import {
   toPaymentMethodView,
   type PaymentMethod,
 } from "../../types/paymentMethod";
-import { formatPaymentMethodRegisteredAt } from "../../utils/paymentMethodLabel";
+import {
+  formatPaymentMethodDisplayLabel,
+  formatPaymentMethodRegisteredAt,
+} from "../../utils/paymentMethodLabel";
 
 const getPaymentMethodErrorMessage = (error: unknown, fallback: string) => {
   if (axios.isAxiosError(error)) {
@@ -131,12 +134,12 @@ const PaymentMethodsPage = () => {
               <div className="flex min-w-0 flex-col text-secondary-1">
                 {isPrimaryKakao ? (
                   <p className="text-16px font-semibold leading-normal">
-                    {primaryMethod.name}
+                    {formatPaymentMethodDisplayLabel(primaryMethod)}
                   </p>
                 ) : (
                   <>
                     <p className="text-12px font-bold leading-[1.5]">
-                      {primaryMethod.name}
+                      {formatPaymentMethodDisplayLabel(primaryMethod)}
                     </p>
                     {primaryRegisteredAtLabel ? (
                       <p className="text-12px font-normal leading-[1.4]">
@@ -175,7 +178,7 @@ const PaymentMethodsPage = () => {
                         disabled={isDeleting}
                         onClick={() => setDeleteTarget(method)}
                         className="flex size-3.5 shrink-0 items-center justify-center cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-                        aria-label={`${method.name} 삭제`}
+                        aria-label={`${formatPaymentMethodDisplayLabel(method)} 삭제`}
                       >
                         <img
                           src="/icons/membership/payment-method-placeholder.svg"
@@ -186,7 +189,7 @@ const PaymentMethodsPage = () => {
                       </button>
                       <span className="flex min-w-0 flex-col">
                         <span className="text-12px font-bold leading-[1.5] text-neutral-gray-1">
-                          {method.name}
+                          {formatPaymentMethodDisplayLabel(method)}
                         </span>
                         {registeredAtLabel ? (
                           <span className="text-12px font-normal leading-[1.4] text-neutral-gray-1">
