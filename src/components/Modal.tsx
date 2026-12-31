@@ -9,6 +9,7 @@ interface ModalProps {
   showTitle?: boolean; // 모달 상단 제목 노출 여부
   showCloseButton?: boolean; // 닫기(X) 버튼 노출 여부
   modalClassName?: string; // 모달 박스 커스텀 클래스
+  backdropClassName?: string; // 필요 시 디자인의 배경 스타일에 맞춰 변경
 }
 
 export const Modal = ({
@@ -19,6 +20,7 @@ export const Modal = ({
   showTitle = true,
   showCloseButton = true,
   modalClassName = "",
+  backdropClassName = "bg-[#919191] opacity-[0.38]",
 }: ModalProps) => {
   if (!isOpen) return null;
 
@@ -26,7 +28,7 @@ export const Modal = ({
     <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4">
       {/* 배경 */}
       <div
-        className="absolute inset-0 bg-[#919191] opacity-[0.38] "
+        className={`absolute inset-0 ${backdropClassName}`}
         onClick={onClose}
       />
 

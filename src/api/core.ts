@@ -1,12 +1,25 @@
 import axios from "axios";
-import { hasValidAdminSession, invalidateAdminSession } from "../utils/adminSession";
+import {
+  hasValidAdminSession,
+  invalidateAdminSession,
+} from "../utils/adminSession";
 
-const isProtectedAdminApi = (url: string) => {
+export const isPasswordResetApi = (url: string, method?: string) => {
+  const target = new URL(url, window.location.origin);
+  return (
+    method?.toLowerCase() === "patch" &&
+    target.origin === window.location.origin &&
+    target.pathname === "/api/admin/v1/auth/password"
+  );
+};
+
+const isProtectedAdminApi = (url: string, method?: string) => {
   const pathname = new URL(url, window.location.origin).pathname;
   return (
     pathname.startsWith("/api/admin/") &&
     pathname !== "/api/admin/v1/auth/login" &&
-    pathname !== "/api/admin/v1/auth/signup"
+    pathname !== "/api/admin/v1/auth/signup" &&
+    !isPasswordResetApi(url, method)
   );
 };
 
@@ -24,16 +37,19 @@ apiClient.interceptors.request.use(
     const requestUrl = config.url ?? "";
     const isPublicApi =
       requestUrl.startsWith("/api/public/") ||
-      requestUrl.includes("://") && requestUrl.includes("/api/public/");
+      (requestUrl.includes("://") && requestUrl.includes("/api/public/"));
 
-    if (isPublicApi) {
+    if (isPublicApi || isPasswordResetApi(requestUrl, config.method)) {
       if (config.headers?.Authorization) {
         delete config.headers.Authorization;
       }
       return config;
     }
 
-    if (isProtectedAdminApi(requestUrl) && !hasValidAdminSession()) {
+    if (
+      isProtectedAdminApi(requestUrl, config.method) &&
+      !hasValidAdminSession()
+    ) {
       invalidateAdminSession();
       throw new axios.CanceledError("관리자 세션이 만료되었습니다.");
     }
@@ -57,7 +73,7 @@ apiClient.interceptors.response.use(
     if (
       axios.isAxiosError(error) &&
       error.response?.status === 401 &&
-      isProtectedAdminApi(error.config?.url ?? "")
+      isProtectedAdminApi(error.config?.url ?? "", error.config?.method)
     ) {
       const currentToken = localStorage.getItem("accessToken");
       // 이전 세션의 늦은 응답이 새 로그인 세션을 지우지 않도록 확인한다.
