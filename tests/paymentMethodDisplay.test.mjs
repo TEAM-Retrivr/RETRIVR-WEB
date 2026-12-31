@@ -37,17 +37,17 @@ describe("payment method response display", () => {
   it("maps PortOne issuer codes to Korean names without losing full issuer name", () => {
     const method = view({});
     assert.equal(method.name, "신한카드");
-    assert.equal(method.maskedNumber, "*****9876");
+    assert.equal(method.maskedNumber, "**** 9876");
     assert.equal(method.isDefault, true);
     assert.equal(method.registeredAt, fixture.registeredAt);
-    assert.equal(formatPaymentMethodDisplayLabel(method), "신한카드 *****9876");
+    assert.equal(formatPaymentMethodDisplayLabel(method), "신한카드 **** 9876");
     assert.equal(
       formatPaymentMethodOptionLabel(method, true),
-      "신한카드 *****9876 (대표)",
+      "신한카드 **** 9876 (대표)",
     );
     assert.equal(
       formatPaymentMethodOptionLabel(method, false),
-      "신한카드 *****9876",
+      "신한카드 **** 9876",
     );
   });
   it("accepts an issuer name already supplied in Korean", () => {
@@ -59,22 +59,33 @@ describe("payment method response display", () => {
   });
   it("never displays a full synthetic unmasked card number", () => {
     const method = view({ maskedCardNumber: "0000-0000-0000-9876" });
-    assert.equal(method.maskedNumber, "*****9876");
-    assert.ok(!formatPaymentMethodDisplayLabel(method).includes("0000"));
+    assert.equal(method.maskedNumber, undefined);
+    assert.equal(formatPaymentMethodDisplayLabel(method), "신한카드");
   });
-  it("preserves suffix masks instead of reconstructing digits from other positions", () => {
+  it("preserves the backend masking and separators exactly", () => {
     assert.equal(
       view({ maskedCardNumber: "0000-****-****-98XX" }).maskedNumber,
-      "*****98**",
+      "0000-****-****-98XX",
     );
     assert.equal(
       view({ maskedCardNumber: "0000-00**-****-****" }).maskedNumber,
-      "0000*****",
+      "0000-00**-****-****",
     );
     assert.equal(
       view({ maskedCardNumber: "****-0000-****-****" }).maskedNumber,
-      undefined,
+      "****-0000-****-****",
     );
+  });
+  it("keeps valid leading and trailing digits, spaces and mask characters", () => {
+    for (const number of ["123456-******-9876", "1234 •••• •••• 9876", "XX1234", "9876"]) {
+      assert.equal(view({ maskedCardNumber: number }).maskedNumber, number);
+      assert.equal(formatPaymentMethodDisplayLabel(view({ maskedCardNumber: number })), `신한카드 ${number}`);
+    }
+  });
+  it("hides unexpectedly unmasked or excessively exposed numbers", () => {
+    for (const number of ["1234567890123456", "1234 5678 9012 3456", "123456789012345*", "123456"]) {
+      assert.equal(view({ maskedCardNumber: number }).maskedNumber, undefined);
+    }
   });
   it("handles null, empty, absent, or malformed card metadata without leaking it", () => {
     for (const number of [
@@ -95,7 +106,7 @@ describe("payment method response display", () => {
       assert.equal(view({ cardIssuer: issuer }).name, "카드");
       assert.equal(
         formatPaymentMethodDisplayLabel(view({ cardIssuer: issuer })),
-        "카드 *****9876",
+        "카드 **** 9876",
       );
     }
     assert.equal(
