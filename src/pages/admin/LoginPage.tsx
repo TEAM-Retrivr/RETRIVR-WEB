@@ -110,13 +110,12 @@ const LoginPage = () => {
           <Button variant="primary" size="lg" type="submit">
             {isInLogin ? "로그인 중 ..." : "로그인"}
           </Button>
-          {/* TODO : 찾기 페이지 라우팅 설정 */}
           <button
             className="text-center text-[#9c9c9c] text-[0.875rem] font-normal leading-none cursor-pointer hover:text-neutral-dark"
             type="button"
-            onClick={() => navigate("")}
+            onClick={() => navigate("/reset-password")}
           >
-            이메일 / 비밀번호 찾기
+            비밀번호 재설정
           </button>
         </form>
 
