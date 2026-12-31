@@ -527,6 +527,8 @@ export type AdminPaymentMethodStatus = "ACTIVE" | "DISABLED";
 export interface AdminPaymentMethodResponse {
   paymentMethodId: string;
   provider: AdminPaymentMethodProvider;
+  maskedCardNumber?: string | null;
+  cardIssuer?: string | null;
   status: AdminPaymentMethodStatus;
   isDefault: boolean;
   registeredAt?: string;
