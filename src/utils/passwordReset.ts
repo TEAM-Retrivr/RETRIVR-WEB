@@ -15,6 +15,17 @@ export const isResetEmailValid = (email: string): boolean =>
 
 export const isResetCodeValid = (code: string): boolean => /^\d{6}$/.test(code);
 
+// 인증 완료 시 기존 번호를 읽기 전용으로 유지하고, 만료된 번호는 숨긴다.
+export const getResetCodeInputState = (
+  code: string,
+  verified: boolean,
+  codeTime: number,
+  busy: boolean,
+) => ({
+  value: verified || codeTime > 0 ? code : "",
+  disabled: verified || busy || codeTime === 0,
+});
+
 export const validResetVerification = (data: {
   tokenType?: unknown;
   token?: unknown;
