@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import {
@@ -66,6 +66,7 @@ const SubscriptionVoucherPanel = () => {
   const { data: membership, isLoading, isError } = useAdminMembership();
   const cancelMutation = useCancelAdminSubscription();
   const confirmation = useSubscriptionConfirmation();
+  const cancelInFlight = useRef(false);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [resultMessage, setResultMessage] = useState<string | null>(null);
   const [hasCanceled, setHasCanceled] = useState(false);
@@ -110,7 +111,13 @@ const SubscriptionVoucherPanel = () => {
   };
 
   const handleConfirmCancel = async () => {
-    if (cancelMutation.isPending || confirmation.isLocked) return;
+    if (
+      cancelInFlight.current ||
+      cancelMutation.isPending ||
+      confirmation.isLocked
+    )
+      return;
+    cancelInFlight.current = true;
     try {
       const result = await cancelMutation.mutateAsync();
       setIsCancelOpen(false);
@@ -133,6 +140,8 @@ const SubscriptionVoucherPanel = () => {
           "구독 해지에 실패했습니다. 다시 시도해주세요.",
         ),
       );
+    } finally {
+      cancelInFlight.current = false;
     }
   };
 
