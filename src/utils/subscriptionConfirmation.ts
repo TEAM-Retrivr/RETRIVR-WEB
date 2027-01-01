@@ -26,6 +26,8 @@ const CHANGE_EVENT = "retrivr-subscription-confirmation-change";
 export const CONFIRMATION_STORAGE_UNAVAILABLE = "unavailable";
 
 const keyFor = (scope: string) => PREFIX + scope;
+const dispatchKeyFor = (scope: string) => keyFor(scope) + ":dispatch";
+const activeDispatches = new Set<string>();
 const notify = () => window.dispatchEvent(new Event(CHANGE_EVENT));
 
 // The backend JWT subject is the organization ID. Do not persist JWT, email,
@@ -118,11 +120,10 @@ const withOrganizationLock = async <T>(
 };
 
 const reserve = async (
+  scope: string,
   action: SubscriptionAction,
   plan?: SubscriptionPlan,
 ): Promise<Reservation | null> => {
-  const scope = getSubscriptionOrganizationScope();
-  if (!scope) throw new Error("로그인 상태를 확인한 뒤 다시 시도해주세요.");
   return withOrganizationLock(scope, () => {
     if (getSubscriptionOrganizationScope() !== scope) {
       throw new Error("로그인 상태가 변경되었어요.");
@@ -193,12 +194,39 @@ const responseFromError = (
   };
 };
 
-export const runSubscriptionMutation = async <T>(
+// Only documented, pre-mutation rejections or a confirmed payment failure
+// are definitive. Generic 400/404/409 can also surface during reconciliation.
+const isDefinitiveFailure = (
+  action: SubscriptionAction,
+  status: number | undefined,
+  data: unknown,
+): boolean => {
+  if (!data || typeof data !== "object" || !("code" in data)) return false;
+  const code = data.code;
+  return (
+    (status === 402 && code === 12400) ||
+    (action === "start" &&
+      status === 400 &&
+      (code === 2002 || code === 12406)) ||
+    (status === 401 && code === 2003) ||
+    (status === 403 &&
+      (code === 2005 ||
+        code === 3005 ||
+        code === 12300 ||
+        code === 6001 ||
+        code === 6004)) ||
+    (status === 404 &&
+      (code === 3004 || (action === "cancel" && code === 12303)))
+  );
+};
+
+const executeSubscriptionMutation = async <T>(
+  scope: string,
   action: SubscriptionAction,
   plan: SubscriptionPlan | undefined,
   request: () => Promise<MutationResponse<T>>,
 ): Promise<SubscriptionMutationResult<T>> => {
-  const reservation = await reserve(action, plan);
+  const reservation = await reserve(scope, action, plan);
   // Repeated click / stale tab: don't dispatch a second request.
   if (!reservation) return { outcome: "pending" };
 
@@ -214,14 +242,9 @@ export const runSubscriptionMutation = async <T>(
   } catch (error) {
     const rejected = responseFromError(error);
     const status = rejected?.status;
-    // A response with a definitive 4xx (e.g. 402/12400) is failure, not pending.
-    // No response, timeout, or server error is ambiguous after a mutation.
     if (
       !isConfirmationPendingResponse(status, rejected?.data) &&
-      status !== undefined &&
-      status >= 400 &&
-      status < 500 &&
-      status !== 408
+      isDefinitiveFailure(action, status, rejected?.data)
     ) {
       await finish(reservation, false);
       throw error;
@@ -256,6 +279,35 @@ export const runSubscriptionMutation = async <T>(
   return completed ? { outcome: "completed", data } : { outcome: "pending" };
 };
 
+export const runSubscriptionMutation = async <T>(
+  action: SubscriptionAction,
+  plan: SubscriptionPlan | undefined,
+  request: () => Promise<MutationResponse<T>>,
+): Promise<SubscriptionMutationResult<T>> => {
+  const scope = getSubscriptionOrganizationScope();
+  if (!scope) throw new Error("로그인 상태를 확인한 뒤 다시 시도해주세요.");
+  if (activeDispatches.has(scope)) return { outcome: "pending" };
+  activeDispatches.add(scope);
+  try {
+    const dispatch = () =>
+      executeSubscriptionMutation(scope, action, plan, request);
+    // Never wait/queue a second operation while the first is in flight.
+    // Hold a distinct lock through the entire HTTP request and persistence.
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      return await navigator.locks.request(
+        dispatchKeyFor(scope),
+        {
+          ifAvailable: true,
+        },
+        async (lock) => (lock ? dispatch() : { outcome: "pending" }),
+      );
+    }
+    return await dispatch();
+  } finally {
+    activeDispatches.delete(scope);
+  }
+};
+
 export const canConfirmStartedSubscription = (
   marker: SubscriptionConfirmation,
   membership: unknown,
@@ -264,7 +316,6 @@ export const canConfirmStartedSubscription = (
   // memberships/current and history cannot establish cancellation completion.
   if (
     marker.action !== "start" ||
-    marker.phase !== "pending" ||
     !membership ||
     typeof membership !== "object"
   )
@@ -286,14 +337,37 @@ export const confirmStartedSubscriptionFromRead = async (
   membership: unknown,
 ): Promise<boolean> => {
   if (!canConfirmStartedSubscription(marker, membership)) return false;
-  return withOrganizationLock(scope, () => {
-    if (getSubscriptionOrganizationScope() !== scope) return false;
-    const current = parseSubscriptionConfirmation(
-      localStorage.getItem(keyFor(scope)) ?? "",
+  const confirm = () =>
+    withOrganizationLock(scope, () => {
+      if (getSubscriptionOrganizationScope() !== scope) return false;
+      const current = parseSubscriptionConfirmation(
+        localStorage.getItem(keyFor(scope)) ?? "",
+      );
+      if (
+        current?.id !== marker.id ||
+        current.action !== "start" ||
+        current.plan !== marker.plan ||
+        current.phase !== marker.phase
+      )
+        return false;
+      localStorage.removeItem(keyFor(scope));
+      notify();
+      return true;
+    });
+
+  // A persisted "submitting" marker may survive reload/crash. Its positive
+  // GET can resolve only when the dispatch lock proves no live local/browser
+  // request remains. A live request must keep its marker; never clear it
+  // merely because a concurrent membership read looks active.
+  if (activeDispatches.has(scope)) return false;
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return navigator.locks.request(
+      dispatchKeyFor(scope),
+      { ifAvailable: true },
+      async (lock) => (lock ? confirm() : false),
     );
-    if (current?.id !== marker.id || current.phase !== "pending") return false;
-    localStorage.removeItem(keyFor(scope));
-    notify();
-    return true;
-  });
+  }
+  // Older browsers lack cross-tab proof for an interrupted submitting request.
+  // Known pending 202 remains resolvable; ambiguous submitting stays locked.
+  return marker.phase === "pending" ? confirm() : false;
 };
