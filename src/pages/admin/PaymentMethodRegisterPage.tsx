@@ -17,31 +17,25 @@ import { getAdminEmail } from "../../utils/adminSession";
 import { resolveMembershipReturnTo } from "../../utils/safeReturnTo";
 import {
   claimPortoneBillingKeySave,
-  clearPortoneRegisterOption,
   closePortoneOverlay,
-  getPortoneProvider,
   getPortoneRedirectResult,
   isPortoneMobileDevice,
   issuePortoneBillingKey,
   markPortoneBillingKeySaved,
-  readPortoneRegisterOption,
   releasePortoneBillingKeySave,
   type PortoneCheckoutDevice,
 } from "../../lib/portoneBilling";
+import {
+  clearPaymentMethodRegistration,
+  createPaymentMethodRequest,
+  getPaymentMethodRegistration,
+  savePaymentMethodRegistration,
+  takePaymentMethodRegistration,
+  type PaymentMethodRegistration,
+} from "../../lib/paymentMethodRegistration";
 
 const REGISTER_OPTIONS: PaymentMethodRegisterOption[] = ["kakao", "card"];
 const SUCCESS_MESSAGE = "결제 수단 등록이 완료되었습니다.";
-
-const toPortonePhoneNumber = (value: string) => {
-  const digits = value.replace(/\D/g, "");
-  if (digits.length === 11) {
-    return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
-  }
-  if (digits.length === 10) {
-    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
-  }
-  return "";
-};
 
 const getPaymentMethodErrorMessage = (error: unknown, fallback: string) => {
   if (axios.isAxiosError(error)) {
@@ -83,14 +77,15 @@ const PaymentMethodRegisterPage = () => {
   const abandonRegistration = () => {
     abortedRef.current = true;
     closePortoneOverlay();
-    clearPortoneRegisterOption();
+    clearPaymentMethodRegistration();
+    setPhoneNumber("");
   };
 
   const saveIssuedBillingKey = async ({
-    option,
+    registration,
     billingKey,
   }: {
-    option: PaymentMethodRegisterOption;
+    registration: PaymentMethodRegistration;
     billingKey: string;
   }) => {
     if (abortedRef.current) return;
@@ -98,20 +93,22 @@ const PaymentMethodRegisterPage = () => {
     const claim = claimPortoneBillingKeySave(billingKey);
     if (claim === "in-flight") return;
     if (claim === "already-saved") {
-      clearPortoneRegisterOption();
+      clearPaymentMethodRegistration();
       setSuccessMessage(SUCCESS_MESSAGE);
       return;
     }
 
     try {
-      await createPaymentMethod({
-        provider: getPortoneProvider(option),
-        billingKey,
-        isDefault: shouldSetPrimaryOnRegister,
-      });
+      await createPaymentMethod(
+        createPaymentMethodRequest(
+          registration,
+          billingKey,
+          shouldSetPrimaryOnRegister,
+        ),
+      );
       markPortoneBillingKeySaved(billingKey);
       if (abortedRef.current) return;
-      clearPortoneRegisterOption();
+      clearPaymentMethodRegistration();
       setSuccessMessage(SUCCESS_MESSAGE);
     } catch (error) {
       releasePortoneBillingKeySave(billingKey);
@@ -136,7 +133,10 @@ const PaymentMethodRegisterPage = () => {
   useEffect(() => {
     if (handledRedirectRef.current) return;
     const redirectResult = getPortoneRedirectResult(searchParams);
-    if (!redirectResult) return;
+    if (!redirectResult) {
+      clearPaymentMethodRegistration();
+      return;
+    }
     handledRedirectRef.current = true;
 
     const cleanedParams = new URLSearchParams(searchParams);
@@ -147,19 +147,23 @@ const PaymentMethodRegisterPage = () => {
 
     if (abortedRef.current) return;
 
-    const option = readPortoneRegisterOption();
+    const registration = takePaymentMethodRegistration(
+      localStorage.getItem("orgId")?.trim() ?? "",
+    );
     if ("error" in redirectResult) {
       if (!/중단|취소/.test(redirectResult.error)) {
         setErrorMessage(redirectResult.error);
       }
       return;
     }
-    if (!option) {
-      setErrorMessage("결제수단 등록 정보를 확인하지 못했습니다.");
+    if (!registration) {
+      setErrorMessage(
+        "결제수단 등록 정보를 확인하지 못했습니다. 다시 등록해주세요.",
+      );
       return;
     }
     void saveIssuedBillingKey({
-      option,
+      registration,
       billingKey: redirectResult.billingKey,
     });
     // 리디렉션 복귀 시에만 한 번 처리한다.
@@ -169,39 +173,68 @@ const PaymentMethodRegisterPage = () => {
   const handleRegister = async () => {
     if (isBusy || abortedRef.current) return;
 
-    const cardPhoneNumber =
-      selectedOption === "card" ? toPortonePhoneNumber(phoneNumber) : "";
-    if (selectedOption === "card" && !cardPhoneNumber) {
-      setErrorMessage("카드 등록에는 연락처가 필요합니다.");
+    const registration = getPaymentMethodRegistration(
+      selectedOption,
+      phoneNumber,
+    );
+    if (!registration) {
+      setErrorMessage("카드 등록에는 올바른 연락처가 필요합니다.");
       return;
     }
 
     setIsIssuing(true);
-    const organizationId = localStorage.getItem("orgId")?.trim();
-    const result = await issuePortoneBillingKey({
-      option: selectedOption,
-      customer: {
-        customerId: organizationId || undefined,
-        fullName: cachedProfile?.organizationName || "Retrivr 관리자",
-        email: getAdminEmail() || undefined,
-        phoneNumber: cardPhoneNumber || undefined,
-      },
-    });
-    setIsIssuing(false);
+    try {
+      const organizationId = localStorage.getItem("orgId")?.trim();
+      const cardPhoneNumber =
+        registration.option === "card" ? registration.phoneNumber : undefined;
+      const isMobile = isPortoneMobileDevice();
 
-    if (abortedRef.current) return;
-
-    if (!result.ok) {
-      if (result.reason !== "cancelled") {
-        setErrorMessage(result.message);
+      // The desktop SDK returns directly, while a mobile redirect must carry
+      // the validated registration context in the current browser tab.
+      if (isMobile) {
+        savePaymentMethodRegistration(registration, organizationId ?? "");
+      } else {
+        clearPaymentMethodRegistration();
       }
-      return;
-    }
 
-    await saveIssuedBillingKey({
-      option: selectedOption,
-      billingKey: result.billingKey,
-    });
+      const result = await issuePortoneBillingKey({
+        option: registration.option,
+        customer: {
+          customerId: organizationId || undefined,
+          fullName: cachedProfile?.organizationName || "Retrivr 관리자",
+          email: getAdminEmail() || undefined,
+          phoneNumber: cardPhoneNumber,
+        },
+      });
+
+      if (abortedRef.current) return;
+
+      if (!result.ok) {
+        // A mobile SDK can return no response as the page redirects. In that
+        // case the one-time context remains available to the redirect handler.
+        if (result.reason !== "redirected") {
+          clearPaymentMethodRegistration();
+        }
+        if (result.reason !== "cancelled" && result.reason !== "redirected") {
+          setErrorMessage(result.message);
+        }
+        return;
+      }
+
+      clearPaymentMethodRegistration();
+      setPhoneNumber("");
+      await saveIssuedBillingKey({
+        registration,
+        billingKey: result.billingKey,
+      });
+    } catch {
+      clearPaymentMethodRegistration();
+      if (!abortedRef.current) {
+        setErrorMessage("결제 창을 열지 못했습니다. 다시 시도해주세요.");
+      }
+    } finally {
+      setIsIssuing(false);
+    }
   };
 
   const handleBack = () => {
@@ -271,7 +304,9 @@ const PaymentMethodRegisterPage = () => {
                     disabled={isBusy}
                     onClick={() => setCheckoutDevice(device)}
                     className={`flex h-[44px] flex-1 items-center justify-center rounded-[7.5px] border border-[#e6eaed] text-13px font-semibold leading-5 ${
-                      isBusy ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                      isBusy
+                        ? "cursor-not-allowed opacity-60"
+                        : "cursor-pointer"
                     } ${
                       isSelected
                         ? "bg-secondary-4 text-primary"

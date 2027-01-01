@@ -522,11 +522,16 @@ export interface AdminPaymentMethodResponse {
 
 export type AdminPaymentMethodListResponse = AdminPaymentMethodResponse[];
 
-export interface AdminPaymentMethodCreateRequest {
-  provider: AdminPaymentMethodProvider;
+export type AdminPaymentMethodCreateRequest = {
   billingKey: string;
   isDefault?: boolean;
-}
+} & (
+  | { provider: "KGINICIS"; phoneNumber: string }
+  | {
+      provider: Exclude<AdminPaymentMethodProvider, "KGINICIS">;
+      phoneNumber?: never;
+    }
+);
 
 export interface AdminPaymentMethodDeleteResponse {
   paymentMethodId: string;
