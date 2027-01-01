@@ -14,6 +14,7 @@ import {
 import { getPasswordValidationError } from "../../utils/passwordValidation";
 import {
   formatResetTime,
+  getResetCodeInputState,
   isInvalidResetTokenCode,
   isResetCodeValid,
   isResetEmailValid,
@@ -76,6 +77,7 @@ const ResetPasswordPage = () => {
   const passwordError = password ? getPasswordValidationError(password) : null;
   const mismatch = confirmation.length > 0 && password !== confirmation;
   const busy = pending !== null;
+  const codeInputState = getResetCodeInputState(code, verified, codeTime, busy);
   const canSubmit =
     !completed &&
     !busy &&
@@ -212,7 +214,6 @@ const ResetPasswordPage = () => {
           token: data.token,
           expiresAt: receivedAt + data.expiresInSeconds * 1000,
         });
-        setCode("");
         setCodeExpiresAt(0);
         setEmailMessage("인증이 완료되었어요!");
       } catch (error) {
@@ -265,6 +266,7 @@ const ResetPasswordPage = () => {
         if (signal.aborted) return;
         if (isInvalidResetTokenCode(errorCode(error))) {
           setVerification(null);
+          setCode("");
           setPassword("");
           setConfirmation("");
           setEmailError(true);
@@ -341,13 +343,12 @@ const ResetPasswordPage = () => {
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     maxLength={6}
-                    value={code}
+                    {...codeInputState}
                     onChange={(e) =>
                       setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
                     }
                     placeholder="인증번호 입력"
                     className={inputClass + " !pr-14 !text-14px"}
-                    disabled={busy || verified || codeTime === 0}
                   />
                   {codeTime > 0 && !verified && (
                     <span
