@@ -70,6 +70,32 @@ test("only a valid email, six-digit code and scoped nonempty expiring token qual
   assert.equal(utility.isInvalidResetTokenCode(8005), false);
 });
 
+test("verified OTP remains visible and disabled; expired OTP is hidden and retry is editable", () => {
+  const code = "001234";
+  assert.deepEqual(utility.getResetCodeInputState(code, false, 180, false), {
+    value: code,
+    disabled: false,
+  });
+  assert.deepEqual(utility.getResetCodeInputState(code, false, 180, true), {
+    value: code,
+    disabled: true,
+  });
+  // Successful verification clears the code timer but keeps the entered code.
+  assert.deepEqual(utility.getResetCodeInputState(code, true, 0, false), {
+    value: code,
+    disabled: true,
+  });
+  // After token or OTP expiry, old values are no longer shown.
+  assert.deepEqual(utility.getResetCodeInputState(code, false, 0, false), {
+    value: "",
+    disabled: true,
+  });
+  assert.deepEqual(utility.getResetCodeInputState("", false, 600, false), {
+    value: "",
+    disabled: false,
+  });
+});
+
 const fixtureBrowser = (t, token = "") => {
   const values = new Map(token ? [["accessToken", token]] : []);
   const events = new EventTarget();
