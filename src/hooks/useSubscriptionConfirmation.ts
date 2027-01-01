@@ -43,6 +43,10 @@ export const useSubscriptionConfirmation = () => {
       // Fresh GET only: never repeat a charge/cancellation to query its status.
       const membership = await requestAdminMembership();
       if (getSubscriptionOrganizationScope() !== scope) return;
+      const latest = parseSubscriptionConfirmation(
+        getSubscriptionConfirmationSnapshot(),
+      );
+      if (latest?.id !== current.id) return;
       queryClient.setQueryData(["adminMembership"], membership);
       if (
         await confirmStartedSubscriptionFromRead(scope, current, membership)
@@ -63,11 +67,12 @@ export const useSubscriptionConfirmation = () => {
     }
   }, [queryClient]);
 
-  // Only a known pending start can be confirmed from this read-only API.
-  // A cancellation has no terminal-evidence API, so don't poll indefinitely.
+  // Read-only polling can also recover a start after reload interrupted
+  // dispatch; the store only confirms it with idle dispatch proof.
+  // Cancellation has no terminal-evidence API, so don't poll indefinitely.
   useEffect(() => {
     const current = parseSubscriptionConfirmation(snapshot);
-    if (current?.phase !== "pending" || current.action !== "start") return;
+    if (current?.action !== "start") return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
     }, CHECK_INTERVAL);

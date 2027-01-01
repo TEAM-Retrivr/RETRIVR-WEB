@@ -250,3 +250,113 @@ test("corrupt marker, unavailable storage and missing authenticated org fail clo
   await assert.rejects(m.runSubscriptionMutation("start", "MONTHLY", send));
   assert.equal(calls, 0);
 });
+
+test("ambiguous 4xx conflicts are pending; only documented rejection codes unlock", async (t) => {
+  const b = browser(t);
+  for (const [index, status, code] of [
+    [1, 409, 12302],
+    [2, 409, 12304],
+    [3, 409, 12405],
+    [4, 400, 12403],
+    [5, 404, 12305],
+    [6, 429, 0],
+  ].map((x) => x)) {
+    b.login(String(index + 100));
+    const result = await m.runSubscriptionMutation(
+      "start",
+      "MONTHLY",
+      async () => {
+        throw { response: { status, data: { code } } };
+      },
+    );
+    assert.equal(result.outcome, "pending");
+    assert.equal(snapshot().phase, "pending");
+  }
+  b.login("200");
+  const err = { response: { status: 400, data: { code: 12406 } } };
+  await assert.rejects(
+    m.runSubscriptionMutation("start", "MONTHLY", async () => {
+      throw err;
+    }),
+    (e) => e === err,
+  );
+  assert.equal(snapshot(), null);
+});
+
+test("positive GET cannot release a submitting marker during an active dispatch", async (t) => {
+  browser(t);
+  let release;
+  const first = m.runSubscriptionMutation(
+    "start",
+    "MONTHLY",
+    () => new Promise((resolve) => (release = resolve)),
+  );
+  while (!release) await new Promise((r) => setTimeout(r, 1));
+  const mark = snapshot();
+  assert.equal(mark.phase, "submitting");
+  assert.equal(
+    await m.confirmStartedSubscriptionFromRead("7", mark, active),
+    false,
+  );
+  assert.equal(snapshot().id, mark.id);
+  release(pending);
+  await first;
+  assert.equal(snapshot().phase, "pending");
+});
+
+test("restored submitting can confirm from a fresh active GET only with idle browser dispatch proof", async (t) => {
+  const b = browser(t);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const held = new Set();
+  const locks = {
+    request: async (name, options, callback) => {
+      if (typeof options === "function") {
+        callback = options;
+        options = {};
+      }
+      if (held.has(name) && options.ifAvailable) return callback(null);
+      assert.equal(held.has(name), false);
+      held.add(name);
+      try {
+        return await callback({ name });
+      } finally {
+        held.delete(name);
+      }
+    },
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { locks },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "navigator", previous);
+    else Reflect.deleteProperty(globalThis, "navigator");
+  });
+  const mark = {
+    id: "restored",
+    action: "start",
+    phase: "submitting",
+    plan: "MONTHLY",
+  };
+  const key = "retrivr.subscription-confirmation.v1:7";
+  b.values.set(key, JSON.stringify(mark));
+  held.add(key + ":dispatch");
+  assert.equal(
+    await m.confirmStartedSubscriptionFromRead("7", mark, active),
+    false,
+  );
+  assert.equal(snapshot().id, mark.id);
+  held.delete(key + ":dispatch");
+  assert.equal(
+    await m.confirmStartedSubscriptionFromRead("7", mark, {
+      ...active,
+      subscribed: false,
+    }),
+    false,
+  );
+  assert.equal(
+    await m.confirmStartedSubscriptionFromRead("7", mark, active),
+    true,
+  );
+  assert.equal(snapshot(), null);
+});
