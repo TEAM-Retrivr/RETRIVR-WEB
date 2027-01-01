@@ -22,13 +22,18 @@ const token = (scope) =>
     JSON.stringify({ sub: scope, exp: Math.floor(Date.now() / 1000) + 3600 }),
   ).toString("base64url") +
   ".f";
-function browser(t) {
+function browser(t, locks) {
   const values = new Map([["accessToken", token("7")]]);
   const win = new EventTarget();
-  const previous = ["window", "localStorage"].map((k) => [
+  const previous = ["window", "localStorage", "navigator"].map((k) => [
     k,
     Object.getOwnPropertyDescriptor(globalThis, k),
   ]);
+  // Use browser-compatible mocks, not version-dependent native Node Web Locks.
+  Object.defineProperty(globalThis, "navigator", {
+    value: { locks },
+    configurable: true,
+  });
   Object.defineProperty(globalThis, "window", {
     value: win,
     configurable: true,
@@ -111,7 +116,9 @@ test("same-tab concurrent submissions reserve before dispatch", async (t) => {
     calls++;
     return new Promise((r) => (finish = r));
   });
-  await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 100 && !finish; i++)
+    await new Promise((r) => setTimeout(r, 1));
+  assert.equal(typeof finish, "function");
   const next = await m.runSubscriptionMutation("start", "MONTHLY", async () => {
     calls++;
     return pending;
@@ -291,7 +298,9 @@ test("positive GET cannot release a submitting marker during an active dispatch"
     "MONTHLY",
     () => new Promise((resolve) => (release = resolve)),
   );
-  while (!release) await new Promise((r) => setTimeout(r, 1));
+  for (let i = 0; i < 100 && !release; i++)
+    await new Promise((r) => setTimeout(r, 1));
+  assert.equal(typeof release, "function");
   const mark = snapshot();
   assert.equal(mark.phase, "submitting");
   assert.equal(
@@ -305,8 +314,6 @@ test("positive GET cannot release a submitting marker during an active dispatch"
 });
 
 test("restored submitting can confirm from a fresh active GET only with idle browser dispatch proof", async (t) => {
-  const b = browser(t);
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const held = new Set();
   const locks = {
     request: async (name, options, callback) => {
@@ -324,14 +331,7 @@ test("restored submitting can confirm from a fresh active GET only with idle bro
       }
     },
   };
-  Object.defineProperty(globalThis, "navigator", {
-    configurable: true,
-    value: { locks },
-  });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, "navigator", previous);
-    else Reflect.deleteProperty(globalThis, "navigator");
-  });
+  const b = browser(t, locks);
   const mark = {
     id: "restored",
     action: "start",
