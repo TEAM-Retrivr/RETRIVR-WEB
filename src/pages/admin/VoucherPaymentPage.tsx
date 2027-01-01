@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { Layout } from "../../components/Layout";
@@ -67,6 +67,7 @@ const VoucherPaymentPage = () => {
   const { mutate: startSubscription, isPending: isStarting } =
     useStartAdminSubscription();
   const confirmation = useSubscriptionConfirmation();
+  const startInFlight = useRef(false);
   const { data: membership } = useAdminMembership();
   const hasConfirmedSubscription = membership?.subscribed === true;
   const methods = toActivePaymentMethods(data);
@@ -124,6 +125,7 @@ const VoucherPaymentPage = () => {
 
   const handleStartSubscription = () => {
     if (
+      startInFlight.current ||
       confirmation.isLocked ||
       hasConfirmedSubscription ||
       isStarting ||
@@ -136,6 +138,7 @@ const VoucherPaymentPage = () => {
       return;
     }
 
+    startInFlight.current = true;
     startSubscription(
       {
         plan: toAdminSubscriptionPlan(plan.cycle),
@@ -157,6 +160,9 @@ const VoucherPaymentPage = () => {
           }
           setShouldReturnToMembership(true);
           setConfirmMessage(`${plan.planLabel}이 시작되었어요.`);
+        },
+        onSettled: () => {
+          startInFlight.current = false;
         },
         onError: (error) => {
           setShouldReturnToMembership(false);
