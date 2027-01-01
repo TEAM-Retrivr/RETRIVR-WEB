@@ -1,7 +1,7 @@
 import { Modal } from "../../Modal";
 import Button from "../../Button";
 import type { PaymentMethod } from "../../../types/paymentMethod";
-import { formatPaymentMethodRegisteredAt } from "../../../utils/paymentMethodLabel";
+import { formatPaymentMethodDisplayLabel } from "../../../utils/paymentMethodLabel";
 
 type PaymentMethodDeleteModalProps = {
   isOpen: boolean;
@@ -20,10 +20,6 @@ const PaymentMethodDeleteModal = ({
 }: PaymentMethodDeleteModalProps) => {
   if (!paymentMethod) return null;
 
-  const registeredAtLabel = formatPaymentMethodRegisteredAt(
-    paymentMethod.registeredAt,
-  );
-
   return (
     <Modal
       isOpen={isOpen}
@@ -39,13 +35,8 @@ const PaymentMethodDeleteModal = ({
 
         <div className="mt-4 flex w-full max-w-[274px] flex-col rounded-[7.5px] border border-[#e6eaed] bg-neutral-white px-[18px] py-3">
           <p className="text-12px font-bold leading-[1.5] text-neutral-gray-1">
-            {paymentMethod.name}
+            {formatPaymentMethodDisplayLabel(paymentMethod)}
           </p>
-          {registeredAtLabel ? (
-            <p className="text-12px font-normal leading-[1.4] text-neutral-gray-1">
-              {registeredAtLabel}
-            </p>
-          ) : null}
         </div>
 
         <div className="mt-6 flex h-12 w-full gap-2">
