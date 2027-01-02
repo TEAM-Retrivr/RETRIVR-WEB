@@ -42,6 +42,10 @@ import type {
 } from "./admin.type";
 import { apiClient } from "../core";
 import type { AxiosResponse } from "axios";
+import {
+  runSubscriptionMutation,
+  type SubscriptionMutationResult,
+} from "../../utils/subscriptionConfirmation";
 
 // 관리자 물품 목록 조회 (기존 물품 관리 페이지용)
 // - 물품 관리 페이지에서 사용하는 기본 아이템 목록 조회
@@ -446,13 +450,17 @@ export const requestAdminSubscriptionPreview = async (
 // POST /api/admin/v1/subscriptions
 export const startAdminSubscription = async (
   body: AdminSubscriptionStartRequest,
-): Promise<AdminSubscriptionStartResponse> => {
-  const response = await apiClient.post<AdminSubscriptionStartResponse>(
-    "/api/admin/v1/subscriptions",
-    body,
+): Promise<SubscriptionMutationResult<AdminSubscriptionStartResponse>> =>
+  runSubscriptionMutation(
+    "start",
+    body.plan,
+    () =>
+      apiClient.post<AdminSubscriptionStartResponse>(
+        "/api/admin/v1/subscriptions",
+        body,
+      ),
+    requestAdminMembership,
   );
-  return response.data;
-};
 
 // 구독 플랜 변경
 // PATCH /api/admin/v1/subscriptions/plans
@@ -468,13 +476,18 @@ export const changeAdminSubscriptionPlan = async (
 
 // 구독 해지
 // PATCH /api/admin/v1/subscriptions/me/cancel
-export const cancelAdminSubscription =
-  async (): Promise<AdminSubscriptionCancelResponse> => {
-    const response = await apiClient.patch<AdminSubscriptionCancelResponse>(
-      "/api/admin/v1/subscriptions/me/cancel",
-    );
-    return response.data;
-  };
+export const cancelAdminSubscription = async (): Promise<
+  SubscriptionMutationResult<AdminSubscriptionCancelResponse>
+> =>
+  runSubscriptionMutation(
+    "cancel",
+    undefined,
+    () =>
+      apiClient.patch<AdminSubscriptionCancelResponse>(
+        "/api/admin/v1/subscriptions/me/cancel",
+      ),
+    requestAdminMembership,
+  );
 
 // 현재 멤버십 상태 조회
 // - 이용권 목록(쿠폰/구독) 화면에서 현재 이용권 정보를 표시
