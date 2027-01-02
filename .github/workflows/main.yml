@@ -27,6 +27,10 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      # 구독 결제·해지 확인 상태 회귀 테스트
+      - name: Subscription Confirmation Regression
+        run: node --test scripts/subscription-confirmation.test.mjs
+
       # 4. 타입 체크 및 프로젝트 빌드를 진행합니다.
       - name: Build Project
         run: npm run build

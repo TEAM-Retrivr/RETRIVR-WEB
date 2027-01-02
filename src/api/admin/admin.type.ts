@@ -392,6 +392,8 @@ export interface AdminMembershipResponse {
   endAt: string; // YYYY-MM-DD
   nextBillingAt?: string; // YYYY-MM-DD
   payedAmount?: number;
+  paymentConfirmationStatus?: "PENDING" | "SUCCEEDED" | "FAILED" | null;
+  cancellationStatus?: "PENDING" | "SUCCEEDED" | "FAILED" | null;
 }
 
 // 멤버십 조회 실패 시 공통 에러 응답

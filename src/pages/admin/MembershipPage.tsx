@@ -7,6 +7,8 @@ import CouponRegistrationModal from "../../components/modals/membership/CouponRe
 import CouponSuccessModal from "../../components/modals/membership/CouponSuccessModal";
 import MembershipCouponCard from "../../components/membership/MembershipCouponCard";
 import MembershipProBadge from "../../components/membership/MembershipProBadge";
+import SubscriptionConfirmationNotice from "../../components/membership/SubscriptionConfirmationNotice";
+import { useSubscriptionConfirmation } from "../../hooks/useSubscriptionConfirmation";
 import MembershipSubscribeCard, {
   MEMBERSHIP_MONTHLY_PLAN,
 } from "../../components/membership/MembershipSubscribeCard";
@@ -105,6 +107,7 @@ const MembershipPage = () => {
   const [isCouponSuccessModalOpen, setIsCouponSuccessModalOpen] =
     useState(false);
 
+  const confirmation = useSubscriptionConfirmation();
   const lookupCouponMutation = useRequestAdminCoupon();
   const registerCouponMutation = useRegisterAdminCoupon();
   const {
@@ -125,21 +128,28 @@ const MembershipPage = () => {
     isMembershipSuccess &&
     Boolean(
       membership?.subscriptionPlan ||
-        activePassTitle ||
-        membership?.subscriptionInfo?.subscriptionName ||
-        membership?.couponInfo?.couponName ||
-        membership?.subscribed,
+      activePassTitle ||
+      membership?.subscriptionInfo?.subscriptionName ||
+      membership?.couponInfo?.couponName ||
+      membership?.subscribed,
     );
   const showEmptyMembership =
     !isMembershipLoading && (isMembershipError || !hasActivePass);
   const hasChangeableSubscription =
     isMembershipSuccess && Boolean(membership?.subscriptionPlan);
-  const subscriptionCtaLabel = hasChangeableSubscription
-    ? "현재 이용 중"
-    : "구독 시작하기";
+  const subscriptionCtaLabel = confirmation.isLocked
+    ? "구독 확인 중"
+    : hasChangeableSubscription
+      ? "현재 이용 중"
+      : "구독 시작하기";
 
   const handleStartSubscription = () => {
-    if (isMembershipLoading || hasChangeableSubscription) return;
+    if (
+      isMembershipLoading ||
+      hasChangeableSubscription ||
+      confirmation.isLocked
+    )
+      return;
     navigate("/membership/subscribe?cycle=monthly");
   };
 
@@ -227,7 +237,9 @@ const MembershipPage = () => {
             </div>
             {isMembershipLoading ? null : showEmptyMembership ? (
               <p className="whitespace-pre-line text-12px font-bold leading-[1.5] text-secondary-2">
-                {EMPTY_MEMBERSHIP_GUIDE}
+                {confirmation.isLocked
+                  ? "구독 결과를 확인하고 있어요."
+                  : EMPTY_MEMBERSHIP_GUIDE}
               </p>
             ) : (
               <p className="text-12px font-bold leading-[1.5] text-secondary-2">
@@ -287,11 +299,14 @@ const MembershipPage = () => {
         </section>
 
         <section className="flex flex-col gap-4 px-8 pb-10">
+          {confirmation.isLocked || confirmation.terminalResult ? (
+            <SubscriptionConfirmationNotice {...confirmation} />
+          ) : null}
           <MembershipSubscribeCard
             ctaLabel={subscriptionCtaLabel}
             onCtaClick={handleStartSubscription}
             ctaDisabled={isMembershipLoading}
-            ctaLocked={hasChangeableSubscription}
+            ctaLocked={hasChangeableSubscription || confirmation.isLocked}
           />
 
           <div className="flex w-full flex-col gap-4 rounded-2xl bg-neutral-white px-[26px] py-6 shadow-[0px_0px_16px_-6px_rgba(0,0,0,0.2)]">

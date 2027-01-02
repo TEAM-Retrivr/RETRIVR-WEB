@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { Layout } from "../../components/Layout";
 import Header from "../../components/Header";
 import ConfirmModal from "../../components/modals/ConfirmModal";
 import SubscriptionPaymentMethodSelect from "../../components/membership/SubscriptionPaymentMethodSelect";
+import SubscriptionConfirmationNotice from "../../components/membership/SubscriptionConfirmationNotice";
+import { useSubscriptionConfirmation } from "../../hooks/useSubscriptionConfirmation";
 import type {
   AdminPaymentMethodErrorResponse,
   AdminSubscriptionErrorResponse,
 } from "../../api/admin/admin.type";
 import {
   useAdminPaymentMethods,
+  useAdminMembership,
   useAdminSubscriptionPreview,
   useStartAdminSubscription,
   useUpdateAdminDefaultPaymentMethod,
@@ -63,25 +66,20 @@ const VoucherPaymentPage = () => {
     useUpdateAdminDefaultPaymentMethod();
   const { mutate: startSubscription, isPending: isStarting } =
     useStartAdminSubscription();
+  const confirmation = useSubscriptionConfirmation();
+  const startInFlight = useRef(false);
+  const { data: membership } = useAdminMembership();
+  const hasConfirmedSubscription = membership?.subscribed === true;
   const methods = toActivePaymentMethods(data);
   const primaryId = getPrimaryPaymentMethodId(methods);
-  const [selectedId, setSelectedId] = useState("");
+  const [preferredSelectedId, setSelectedId] = useState("");
+  const selectedId = methods.some((method) => method.id === preferredSelectedId)
+    ? preferredSelectedId
+    : primaryId || methods[0]?.id || "";
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   const [shouldReturnToMembership, setShouldReturnToMembership] =
     useState(false);
-
-  useEffect(() => {
-    setSelectedId((current) => {
-      if (current && methods.some((method) => method.id === current)) {
-        return current;
-      }
-      if (primaryId && methods.some((method) => method.id === primaryId)) {
-        return primaryId;
-      }
-      return methods[0]?.id || "";
-    });
-  }, [methods, primaryId]);
 
   const previewAmount =
     preview?.immediatePaymentAmount ?? preview?.nextBillingAmount;
@@ -101,7 +99,7 @@ const VoucherPaymentPage = () => {
   const returnPath = `/membership/subscribe?cycle=${plan.cycle}`;
 
   const handleSelectMethod = (methodId: string) => {
-    if (isUpdatingDefault) return;
+    if (isUpdatingDefault || isStarting || confirmation.isLocked) return;
     setSelectedId(methodId);
     setIsSelectorOpen(false);
     if (methodId === primaryId) return;
@@ -119,27 +117,41 @@ const VoucherPaymentPage = () => {
   };
 
   const handleRegisterNew = () => {
+    if (isStarting || confirmation.isLocked) return;
     navigate(
       `/membership/payment-methods/register?returnTo=${encodeURIComponent(returnPath)}`,
     );
   };
 
   const handleStartSubscription = () => {
+    if (
+      startInFlight.current ||
+      confirmation.isLocked ||
+      hasConfirmedSubscription ||
+      isStarting ||
+      isUpdatingDefault
+    )
+      return;
     if (!selectedId) {
       setShouldReturnToMembership(false);
       setConfirmMessage("결제 수단을 먼저 등록해주세요.");
       return;
     }
-    if (isStarting || isUpdatingDefault) return;
 
+    startInFlight.current = true;
     startSubscription(
       {
         plan: toAdminSubscriptionPlan(plan.cycle),
         paymentMethodId: selectedId,
       },
       {
-        onSuccess: (data) => {
-          if (data.status === "PAYMENT_FAILED") {
+        onSuccess: (result) => {
+          if (result.outcome === "pending") {
+            setShouldReturnToMembership(false);
+            setConfirmMessage(null);
+            return;
+          }
+          if (result.data.status === "PAYMENT_FAILED") {
             setShouldReturnToMembership(false);
             setConfirmMessage(
               "결제에 실패했습니다. 결제 수단을 확인한 뒤 다시 시도해주세요.",
@@ -148,6 +160,9 @@ const VoucherPaymentPage = () => {
           }
           setShouldReturnToMembership(true);
           setConfirmMessage(`${plan.planLabel}이 시작되었어요.`);
+        },
+        onSettled: () => {
+          startInFlight.current = false;
         },
         onError: (error) => {
           setShouldReturnToMembership(false);
@@ -199,8 +214,7 @@ const VoucherPaymentPage = () => {
             ))}
           </dl>
           <p className="text-10px font-normal leading-[1.3] text-neutral-gray-3">
-            *최초 결제일을 기준으로 31일마다 자동 결제되며 구독이
-            갱신됩니다.
+            *최초 결제일을 기준으로 31일마다 자동 결제되며 구독이 갱신됩니다.
           </p>
           {isPreviewError ? (
             <p className="text-12px font-normal leading-[1.4] text-red-500">
@@ -224,16 +238,24 @@ const VoucherPaymentPage = () => {
               결제 수단을 불러오지 못했어요
             </p>
           ) : (
-            <SubscriptionPaymentMethodSelect
-              methods={methods}
-              primaryId={primaryId}
-              selectedId={selectedId}
-              isOpen={isSelectorOpen}
-              onToggle={() => setIsSelectorOpen((prev) => !prev)}
-              onSelect={handleSelectMethod}
-              onRegisterNew={handleRegisterNew}
-            />
+            <fieldset
+              disabled={confirmation.isLocked || isStarting}
+              className="min-w-0 disabled:opacity-60"
+            >
+              <SubscriptionPaymentMethodSelect
+                methods={methods}
+                primaryId={primaryId}
+                selectedId={selectedId}
+                isOpen={isSelectorOpen && !confirmation.isLocked && !isStarting}
+                onToggle={() => setIsSelectorOpen((prev) => !prev)}
+                onSelect={handleSelectMethod}
+                onRegisterNew={handleRegisterNew}
+              />
+            </fieldset>
           )}
+          {confirmation.isLocked || confirmation.terminalResult ? (
+            <SubscriptionConfirmationNotice {...confirmation} />
+          ) : null}
         </section>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 px-8 pb-8">
@@ -245,12 +267,18 @@ const VoucherPaymentPage = () => {
               isPreviewLoading ||
               isPreviewError ||
               isUpdatingDefault ||
-              isStarting
+              isStarting ||
+              confirmation.isLocked ||
+              hasConfirmedSubscription
             }
             onClick={handleStartSubscription}
             className="pointer-events-auto flex h-[50px] w-full items-center justify-center rounded-[12px] bg-primary text-18px font-bold text-neutral-white shadow-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {plan.ctaLabel}
+            {confirmation.isLocked
+              ? "구독 확인 중"
+              : hasConfirmedSubscription
+                ? "현재 이용 중"
+                : plan.ctaLabel}
           </button>
         </div>
       </div>
