@@ -451,11 +451,15 @@ export const requestAdminSubscriptionPreview = async (
 export const startAdminSubscription = async (
   body: AdminSubscriptionStartRequest,
 ): Promise<SubscriptionMutationResult<AdminSubscriptionStartResponse>> =>
-  runSubscriptionMutation("start", body.plan, () =>
-    apiClient.post<AdminSubscriptionStartResponse>(
-      "/api/admin/v1/subscriptions",
-      body,
-    ),
+  runSubscriptionMutation(
+    "start",
+    body.plan,
+    () =>
+      apiClient.post<AdminSubscriptionStartResponse>(
+        "/api/admin/v1/subscriptions",
+        body,
+      ),
+    requestAdminMembership,
   );
 
 // 구독 플랜 변경
@@ -475,10 +479,14 @@ export const changeAdminSubscriptionPlan = async (
 export const cancelAdminSubscription = async (): Promise<
   SubscriptionMutationResult<AdminSubscriptionCancelResponse>
 > =>
-  runSubscriptionMutation("cancel", undefined, () =>
-    apiClient.patch<AdminSubscriptionCancelResponse>(
-      "/api/admin/v1/subscriptions/me/cancel",
-    ),
+  runSubscriptionMutation(
+    "cancel",
+    undefined,
+    () =>
+      apiClient.patch<AdminSubscriptionCancelResponse>(
+        "/api/admin/v1/subscriptions/me/cancel",
+      ),
+    requestAdminMembership,
   );
 
 // 현재 멤버십 상태 조회

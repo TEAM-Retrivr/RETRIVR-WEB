@@ -2,12 +2,56 @@
 // neither success nor failure; keep the operation locked until safely confirmed.
 export type SubscriptionAction = "start" | "cancel";
 export type SubscriptionPlan = "MONTHLY" | "YEARLY";
+export type ConfirmationStatus = "PENDING" | "SUCCEEDED" | "FAILED";
+type TerminalStatus = Exclude<ConfirmationStatus, "PENDING">;
+type ConfirmationStatuses = {
+  start: ConfirmationStatus | null;
+  cancel: ConfirmationStatus | null;
+};
+
+const validStatus = (value: unknown): value is ConfirmationStatus | null =>
+  value === null ||
+  value === "PENDING" ||
+  value === "SUCCEEDED" ||
+  value === "FAILED";
+
+// An omitted field (mixed rollout) is not an explicit null or a terminal result.
+export const readConfirmationStatuses = (
+  membership: unknown,
+): ConfirmationStatuses | null => {
+  if (
+    !membership ||
+    typeof membership !== "object" ||
+    !("paymentConfirmationStatus" in membership) ||
+    !("cancellationStatus" in membership) ||
+    !validStatus(membership.paymentConfirmationStatus) ||
+    !validStatus(membership.cancellationStatus)
+  )
+    return null;
+  return {
+    start: membership.paymentConfirmationStatus,
+    cancel: membership.cancellationStatus,
+  };
+};
+
+export const getServerPendingAction = (
+  membership: unknown,
+): SubscriptionAction | null => {
+  const status = readConfirmationStatuses(membership);
+  return status?.cancel === "PENDING"
+    ? "cancel"
+    : status?.start === "PENDING"
+      ? "start"
+      : null;
+};
 
 export type SubscriptionConfirmation = {
   id: string;
   action: SubscriptionAction;
   phase: "submitting" | "pending";
   plan?: SubscriptionPlan;
+  baseline?: TerminalStatus | null;
+  observedPending?: boolean;
 };
 
 type Reservation = {
@@ -82,6 +126,12 @@ export const parseSubscriptionConfirmation = (
       (value.action !== "start" && value.action !== "cancel") ||
       !("phase" in value) ||
       (value.phase !== "pending" && value.phase !== "submitting") ||
+      ("baseline" in value &&
+        value.baseline !== null &&
+        value.baseline !== "SUCCEEDED" &&
+        value.baseline !== "FAILED") ||
+      ("observedPending" in value &&
+        typeof value.observedPending !== "boolean") ||
       (value.action === "start" &&
         (!("plan" in value) ||
           (value.plan !== "MONTHLY" && value.plan !== "YEARLY")))
@@ -122,7 +172,8 @@ const withOrganizationLock = async <T>(
 const reserve = async (
   scope: string,
   action: SubscriptionAction,
-  plan?: SubscriptionPlan,
+  plan: SubscriptionPlan | undefined,
+  baseline: TerminalStatus | null,
 ): Promise<Reservation | null> => {
   return withOrganizationLock(scope, () => {
     if (getSubscriptionOrganizationScope() !== scope) {
@@ -134,6 +185,7 @@ const reserve = async (
       id: crypto.randomUUID(),
       action,
       phase: "submitting",
+      baseline,
       ...(plan ? { plan } : {}),
     };
     localStorage.setItem(keyFor(scope), JSON.stringify(marker));
@@ -225,8 +277,23 @@ const executeSubscriptionMutation = async <T>(
   action: SubscriptionAction,
   plan: SubscriptionPlan | undefined,
   request: () => Promise<MutationResponse<T>>,
+  readMembership: () => Promise<unknown>,
 ): Promise<SubscriptionMutationResult<T>> => {
-  const reservation = await reserve(scope, action, plan);
+  if (localStorage.getItem(keyFor(scope)) !== null)
+    return { outcome: "pending" };
+  // A fresh read under the dispatch lock prevents a new tab from submitting
+  // while the server already has an unresolved operation. No read, no mutation.
+  const statuses = readConfirmationStatuses(await readMembership());
+  if (getSubscriptionOrganizationScope() !== scope)
+    throw new Error("로그인 상태가 변경되었어요.");
+  if (!statuses)
+    throw new Error(
+      "구독 확인 상태를 조회할 수 없습니다. 잠시 후 다시 확인해주세요.",
+    );
+  if (statuses.start === "PENDING" || statuses.cancel === "PENDING")
+    return { outcome: "pending" };
+  const baseline = statuses[action] as TerminalStatus | null;
+  const reservation = await reserve(scope, action, plan, baseline);
   // Repeated click / stale tab: don't dispatch a second request.
   if (!reservation) return { outcome: "pending" };
 
@@ -283,6 +350,7 @@ export const runSubscriptionMutation = async <T>(
   action: SubscriptionAction,
   plan: SubscriptionPlan | undefined,
   request: () => Promise<MutationResponse<T>>,
+  readMembership: () => Promise<unknown>,
 ): Promise<SubscriptionMutationResult<T>> => {
   const scope = getSubscriptionOrganizationScope();
   if (!scope) throw new Error("로그인 상태를 확인한 뒤 다시 시도해주세요.");
@@ -290,7 +358,7 @@ export const runSubscriptionMutation = async <T>(
   activeDispatches.add(scope);
   try {
     const dispatch = () =>
-      executeSubscriptionMutation(scope, action, plan, request);
+      executeSubscriptionMutation(scope, action, plan, request, readMembership);
     // Never wait/queue a second operation while the first is in flight.
     // Hold a distinct lock through the entire HTTP request and persistence.
     if (typeof navigator !== "undefined" && navigator.locks) {
@@ -308,66 +376,75 @@ export const runSubscriptionMutation = async <T>(
   }
 };
 
-export const canConfirmStartedSubscription = (
-  marker: SubscriptionConfirmation,
-  membership: unknown,
-): boolean => {
-  // Cancellation is committed locally in the backend *before* PG confirmation;
-  // memberships/current and history cannot establish cancellation completion.
-  if (
-    marker.action !== "start" ||
-    !membership ||
-    typeof membership !== "object"
-  )
-    return false;
-  return (
-    "subscribed" in membership &&
-    membership.subscribed === true &&
-    "subscriptionPlan" in membership &&
-    membership.subscriptionPlan === marker.plan &&
-    "nextBillingAt" in membership &&
-    typeof membership.nextBillingAt === "string" &&
-    /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(membership.nextBillingAt)
-  );
-};
-
-export const confirmStartedSubscriptionFromRead = async (
+// 202 can mean "not accepted yet" (another operation is pending) or
+// "accepted and awaiting PG". The GET reports latest status, not an attempt ID.
+// Only newly observed evidence for this action can resolve a local marker.
+export const reconcileSubscriptionFromRead = async (
   scope: string,
   marker: SubscriptionConfirmation,
   membership: unknown,
-): Promise<boolean> => {
-  if (!canConfirmStartedSubscription(marker, membership)) return false;
-  const confirm = () =>
+): Promise<TerminalStatus | null> => {
+  const statuses = readConfirmationStatuses(membership);
+  if (!statuses) return null;
+  const status = statuses[marker.action];
+  const reconcile = () =>
     withOrganizationLock(scope, () => {
-      if (getSubscriptionOrganizationScope() !== scope) return false;
+      if (getSubscriptionOrganizationScope() !== scope) return null;
       const current = parseSubscriptionConfirmation(
         localStorage.getItem(keyFor(scope)) ?? "",
       );
       if (
         current?.id !== marker.id ||
-        current.action !== "start" ||
+        current.action !== marker.action ||
         current.plan !== marker.plan ||
         current.phase !== marker.phase
       )
-        return false;
+        return null;
+      if (status === "PENDING") {
+        if (!current.observedPending) {
+          localStorage.setItem(
+            keyFor(scope),
+            JSON.stringify({ ...current, observedPending: true }),
+          );
+          notify();
+        }
+        return null;
+      }
+      if (status === null) {
+        // A restart can clear a previous action. Do not carry its pending
+        // evidence across an explicit reset to some future latest result.
+        if (current.observedPending) {
+          const cleared = {
+            ...current,
+            observedPending: false,
+            baseline: undefined,
+          };
+          localStorage.setItem(keyFor(scope), JSON.stringify(cleared));
+          notify();
+        }
+        return null;
+      }
+      // A pre-existing terminal value (even if it later changes) may belong to an
+      // earlier operation. Require observed pending unless the fresh preflight
+      // explicitly showed no prior result. Missing baseline is legacy/unknown.
+      if (!current.observedPending && current.baseline !== null) return null;
+      // These fields only describe the latest organization action, not an individual request.
+      // Do not infer success from pass dates, subscribed, or the opposite action.
+      if (
+        statuses[marker.action === "start" ? "cancel" : "start"] === "PENDING"
+      )
+        return null;
       localStorage.removeItem(keyFor(scope));
       notify();
-      return true;
+      return status;
     });
-
-  // A persisted "submitting" marker may survive reload/crash. Its positive
-  // GET can resolve only when the dispatch lock proves no live local/browser
-  // request remains. A live request must keep its marker; never clear it
-  // merely because a concurrent membership read looks active.
-  if (activeDispatches.has(scope)) return false;
+  if (activeDispatches.has(scope)) return null;
   if (typeof navigator !== "undefined" && navigator.locks) {
     return navigator.locks.request(
       dispatchKeyFor(scope),
       { ifAvailable: true },
-      async (lock) => (lock ? confirm() : false),
+      async (lock) => (lock ? reconcile() : null),
     );
   }
-  // Older browsers lack cross-tab proof for an interrupted submitting request.
-  // Known pending 202 remains resolvable; ambiguous submitting stays locked.
-  return marker.phase === "pending" ? confirm() : false;
+  return marker.phase === "pending" ? reconcile() : null;
 };
