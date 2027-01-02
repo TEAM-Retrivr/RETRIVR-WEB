@@ -10,6 +10,7 @@ import {
 import TestPage from "./pages/TestPage";
 import { ModalTestPage } from "./pages/ModalTestPage";
 import LoginPage from "./pages/admin/LoginPage";
+import ResetPasswordPage from "./pages/admin/ResetPasswordPage";
 import HomePage from "./pages/admin/HomePage";
 import AccountPage from "./pages/admin/AccountPage";
 import AccountTermsPage from "./pages/admin/AccountTermsPage";
@@ -99,6 +100,7 @@ function App() {
         <Route path="/legal/terms" element={<PublicTermsPage />} />
         <Route path="/legal/privacy" element={<PublicPrivacyPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/terms" element={<TermsConsentPage />} />
         <Route path="/test" element={<TestPage />} />
         <Route path="/modal-test" element={<ModalTestPage />} />
