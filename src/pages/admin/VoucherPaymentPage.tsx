@@ -253,7 +253,7 @@ const VoucherPaymentPage = () => {
               />
             </fieldset>
           )}
-          {confirmation.isLocked ? (
+          {confirmation.isLocked || confirmation.terminalResult ? (
             <SubscriptionConfirmationNotice {...confirmation} />
           ) : null}
         </section>

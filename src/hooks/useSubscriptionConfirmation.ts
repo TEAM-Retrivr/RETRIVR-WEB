@@ -7,12 +7,16 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { requestAdminMembership } from "../api/admin/admin.api";
+import { useAdminMembership } from "./queries/useAdminQueries";
 import {
-  confirmStartedSubscriptionFromRead,
+  getServerPendingAction,
   getSubscriptionConfirmationSnapshot,
   getSubscriptionOrganizationScope,
   parseSubscriptionConfirmation,
+  readConfirmationStatuses,
+  reconcileSubscriptionFromRead,
   subscribeToSubscriptionConfirmation,
+  type SubscriptionAction,
 } from "../utils/subscriptionConfirmation";
 
 const getServerSnapshot = () => "";
@@ -25,41 +29,68 @@ export const useSubscriptionConfirmation = () => {
     getSubscriptionConfirmationSnapshot,
     getServerSnapshot,
   );
-  const marker = parseSubscriptionConfirmation(snapshot);
+  const localMarker = parseSubscriptionConfirmation(snapshot);
+  const membership = useAdminMembership();
+  const serverAction = getServerPendingAction(membership.data);
+  const serverStatuses = readConfirmationStatuses(membership.data);
+  // Pending survives a fresh browser/device with no local marker. When a
+  // server field is missing or the read fails, don't expose mutation controls.
+  const marker =
+    localMarker ??
+    (serverAction
+      ? { id: "server", phase: "pending" as const, action: serverAction }
+      : null);
+  const isLocked = Boolean(
+    snapshot ||
+    serverAction ||
+    !serverStatuses ||
+    membership.isError ||
+    !membership.isFetchedAfterMount,
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
+  const [result, setResult] = useState<{
+    scope: string;
+    action: SubscriptionAction;
+    status: "SUCCEEDED" | "FAILED";
+  } | null>(null);
   const refreshing = useRef(false);
+  const scope = getSubscriptionOrganizationScope();
 
   const refresh = useCallback(async () => {
     const current = parseSubscriptionConfirmation(
       getSubscriptionConfirmationSnapshot(),
     );
     const scope = getSubscriptionOrganizationScope();
-    if (!current || !scope || refreshing.current) return;
+    if (!scope || refreshing.current) return;
     refreshing.current = true;
     setIsRefreshing(true);
     setRefreshFailed(false);
     try {
-      // Fresh GET only: never repeat a charge/cancellation to query its status.
+      await queryClient.cancelQueries({ queryKey: ["adminMembership"] });
       const membership = await requestAdminMembership();
       if (getSubscriptionOrganizationScope() !== scope) return;
       const latest = parseSubscriptionConfirmation(
         getSubscriptionConfirmationSnapshot(),
       );
-      if (latest?.id !== current.id) return;
       queryClient.setQueryData(["adminMembership"], membership);
-      if (
-        await confirmStartedSubscriptionFromRead(scope, current, membership)
-      ) {
-        void queryClient.invalidateQueries({
-          queryKey: ["adminSubscriptionPreview"],
-        });
-        void queryClient.invalidateQueries({
-          queryKey: ["adminMembershipHistory"],
-        });
+      if (current && latest?.id === current.id) {
+        const status = await reconcileSubscriptionFromRead(
+          scope,
+          current,
+          membership,
+        );
+        if (status) {
+          setResult({ scope, action: current.action, status });
+          void queryClient.invalidateQueries({
+            queryKey: ["adminSubscriptionPreview"],
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ["adminMembershipHistory"],
+          });
+        }
       }
     } catch {
-      // An unavailable or ambiguous GET must keep the operation locked.
       setRefreshFailed(true);
     } finally {
       refreshing.current = false;
@@ -67,23 +98,39 @@ export const useSubscriptionConfirmation = () => {
     }
   }, [queryClient]);
 
-  // Read-only polling can also recover a start after reload interrupted
-  // dispatch; the store only confirms it with idle dispatch proof.
-  // Cancellation has no terminal-evidence API, so don't poll indefinitely.
+  // Only fresh GETs may resolve local markers. Poll both operations, including
+  // server-only pending state, while the page is visible. Never retry a mutation.
   useEffect(() => {
-    const current = parseSubscriptionConfirmation(snapshot);
-    if (current?.action !== "start") return;
+    if (!snapshot && !serverAction) return;
+    const first = window.setTimeout(() => void refresh(), 0);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
     }, CHECK_INTERVAL);
-    return () => window.clearInterval(timer);
-  }, [snapshot, refresh]);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [snapshot, serverAction, refresh]);
 
+  const terminalResult =
+    !isLocked &&
+    result?.scope === scope &&
+    serverStatuses?.[result.action] === result.status
+      ? result
+      : null;
   return {
-    isLocked: Boolean(snapshot),
+    isLocked,
     marker,
     isRefreshing,
-    refreshFailed,
+    refreshFailed: refreshFailed || membership.isError,
     refresh,
+    terminalResult,
+    // Distinguish "cancel accepted" from 202 with no matching request proof.
+    unidentifiedCancellation:
+      localMarker?.action === "cancel" &&
+      !localMarker.observedPending &&
+      serverStatuses?.cancel !== "PENDING" &&
+      (serverStatuses?.cancel === null ||
+        serverStatuses?.cancel === localMarker.baseline),
   };
 };

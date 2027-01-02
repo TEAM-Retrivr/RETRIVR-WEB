@@ -299,7 +299,7 @@ const MembershipPage = () => {
         </section>
 
         <section className="flex flex-col gap-4 px-8 pb-10">
-          {confirmation.isLocked ? (
+          {confirmation.isLocked || confirmation.terminalResult ? (
             <SubscriptionConfirmationNotice {...confirmation} />
           ) : null}
           <MembershipSubscribeCard

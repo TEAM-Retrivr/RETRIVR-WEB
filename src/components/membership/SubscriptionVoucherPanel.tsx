@@ -88,7 +88,13 @@ const SubscriptionVoucherPanel = () => {
   const nextBillingAt = membership?.nextBillingAt ?? undefined;
   const endAt = membership?.endAt;
   const isCanceledPass =
-    hasCanceled || Boolean(hasSubscription && !nextBillingAt);
+    hasCanceled || membership?.cancellationStatus === "SUCCEEDED";
+  const isCancellationUnknown = Boolean(
+    hasSubscription &&
+    !nextBillingAt &&
+    membership?.cancellationStatus == null &&
+    !hasCanceled,
+  );
   const expireAtLabel = nextBillingAt
     ? formatKoreanDate(nextBillingAt)
     : undefined;
@@ -103,6 +109,18 @@ const SubscriptionVoucherPanel = () => {
 
   const handleOpenCancel = () => {
     if (confirmation.isLocked || cancelMutation.isPending) return;
+    if (membership?.cancellationStatus === "FAILED") {
+      setResultMessage(
+        "해지 처리에 실패했어요. 이용권과 결제 상태를 확인하거나 고객센터에 문의해주세요.",
+      );
+      return;
+    }
+    if (isCancellationUnknown) {
+      setResultMessage(
+        "해지 확인 결과가 없어요. 결제 상태를 확인하거나 고객센터에 문의해주세요.",
+      );
+      return;
+    }
     if (isCanceledPass) {
       setResultMessage(ALREADY_CANCELED_MESSAGE);
       return;
@@ -147,7 +165,7 @@ const SubscriptionVoucherPanel = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      {confirmation.isLocked ? (
+      {confirmation.isLocked || confirmation.terminalResult ? (
         <SubscriptionConfirmationNotice {...confirmation} />
       ) : null}
       {isLoading ? (
